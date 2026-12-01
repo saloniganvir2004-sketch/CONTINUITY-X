@@ -1,0 +1,9 @@
+environment            = "dev"
+aws_region             = "ap-northeast-1"
+dr_secondary_region    = "ap-southeast-1"
+vpc_cidr               = "10.20.0.0/16"
+enable_nat_gateway     = false
+enable_ec2_compute     = false
+enable_rds             = false
+enable_cross_region_dr = false
+allowed_cidr_blocks    = ["10.20.0.0/16"]

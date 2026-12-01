@@ -1,0 +1,522 @@
+{
+  "generated_at": "2026-12-01T07:51:17.932851+00:00",
+  "platform": "Apple Silicon / macOS Python 3.12 local execution",
+  "baseline": {
+    "transactions_submitted": 50,
+    "ingest_duration_seconds": 0.0204,
+    "ingest_throughput_tx_per_sec": 2451.89,
+    "sync_duration_seconds": 0.0407,
+    "sync_throughput_tx_per_sec": 1229.98
+  },
+  "reliability_summary": {
+    "scenarios_executed": 8,
+    "scenarios_passed": 8,
+    "recovery_success_rate_pct": 100.0,
+    "mean_time_to_detect_seconds": 0.0045,
+    "mean_time_to_recover_seconds": 0.0143,
+    "mean_rpo_seconds": 0.0,
+    "total_transactions_affected": 136,
+    "total_transactions_recovered": 136,
+    "total_transactions_lost": 0,
+    "transaction_recovery_rate_pct": 100.0,
+    "data_consistency_rate_pct": 100.0,
+    "duplicate_prevention_rate_pct": 100.0,
+    "measured_availability_pct": 11.76
+  },
+  "scenarios": [
+    {
+      "run_id": "sim-scen-01-b3ed99",
+      "scenario_id": "SCEN-01",
+      "scenario_name": "Internet Outage & Autonomous Edge Continuity",
+      "failure_injected_at": "2026-12-01T07:51:17.757677+00:00",
+      "detected_at": "2026-12-01T07:51:17.759012+00:00",
+      "recovery_initiated_at": "2026-12-01T07:51:17.762149+00:00",
+      "recovery_completed_at": "2026-12-01T07:51:17.771297+00:00",
+      "mttd_seconds": 0.0013,
+      "rto_seconds": 0.0091,
+      "rpo_seconds": 0.0,
+      "transactions_affected": 10,
+      "transactions_recovered": 10,
+      "duplicate_transactions": 0,
+      "lost_transactions": 0,
+      "consistency_verified": true,
+      "outcome": "PASSED",
+      "details": {
+        "health_status": "CRITICAL_DEGRADED",
+        "sync": {
+          "batch_id": "sync-9559876aed91",
+          "attempted": 10,
+          "synced": 10,
+          "deduplicated": 0,
+          "conflicts_detected": 0,
+          "conflicts_resolved": 0,
+          "failed_isolated": 0,
+          "dlq_moved": 0,
+          "interrupted": false,
+          "message": "Synchronized 10 new, 0 deduplicated, 0 conflicts.",
+          "throughput_tx_per_sec": 1377.44,
+          "details": [
+            {
+              "transaction_id": "tx-d785ca13fb184a64",
+              "outcome": "SYNCED_CLOUD",
+              "resolution": "CREATED",
+              "queue_emitted": true
+            },
+            {
+              "transaction_id": "tx-2c9b6b8cda3a44d8",
+              "outcome": "SYNCED_CLOUD",
+              "resolution": "CREATED",
+              "queue_emitted": true
+            },
+            {
+              "transaction_id": "tx-fa8bc2c9a59c4bf1",
+              "outcome": "SYNCED_CLOUD",
+              "resolution": "CREATED",
+              "queue_emitted": true
+            },
+            {
+              "transaction_id": "tx-f5260ba583da47dc",
+              "outcome": "SYNCED_CLOUD",
+              "resolution": "CREATED",
+              "queue_emitted": true
+            },
+            {
+              "transaction_id": "tx-d32e68c20b24418e",
+              "outcome": "SYNCED_CLOUD",
+              "resolution": "CREATED",
+              "queue_emitted": true
+            },
+            {
+              "transaction_id": "tx-400255a22043479a",
+              "outcome": "SYNCED_CLOUD",
+              "resolution": "CREATED",
+              "queue_emitted": true
+            },
+            {
+              "transaction_id": "tx-1fef771c63174d76",
+              "outcome": "SYNCED_CLOUD",
+              "resolution": "CREATED",
+              "queue_emitted": true
+            },
+            {
+              "transaction_id": "tx-8b4199759a474530",
+              "outcome": "SYNCED_CLOUD",
+              "resolution": "CREATED",
+              "queue_emitted": true
+            },
+            {
+              "transaction_id": "tx-58baf87947e64297",
+              "outcome": "SYNCED_CLOUD",
+              "resolution": "CREATED",
+              "queue_emitted": true
+            },
+            {
+              "transaction_id": "tx-60d90f54bd174af5",
+              "outcome": "SYNCED_CLOUD",
+              "resolution": "CREATED",
+              "queue_emitted": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "run_id": "sim-scen-02-d91010",
+      "scenario_id": "SCEN-02",
+      "scenario_name": "Primary Database Failure & Controlled Failover",
+      "failure_injected_at": "2026-12-01T07:51:17.772294+00:00",
+      "detected_at": "2026-12-01T07:51:17.773568+00:00",
+      "recovery_initiated_at": "2026-12-01T07:51:17.777739+00:00",
+      "recovery_completed_at": "2026-12-01T07:51:17.785472+00:00",
+      "mttd_seconds": 0.0013,
+      "rto_seconds": 0.0077,
+      "rpo_seconds": 0.0,
+      "transactions_affected": 8,
+      "transactions_recovered": 8,
+      "duplicate_transactions": 0,
+      "lost_transactions": 0,
+      "consistency_verified": true,
+      "outcome": "PASSED",
+      "details": {
+        "recommended_action": "FAILOVER_TO_STANDBY_WITH_APPROVAL",
+        "failover_to_edge": {
+          "event_id": "fo-8d6adc5a2df2",
+          "action": "TRANSITION_TO_DEGRADED_EDGE_AUTONOMOUS",
+          "from_state": "PRIMARY_ACTIVE",
+          "to_state": "DEGRADED_EDGE_AUTONOMOUS",
+          "secondary_verified": true,
+          "human_approved": false,
+          "duration_ms": 0.06,
+          "readiness": {
+            "edge_node_ready": true,
+            "standby_db_ready": true,
+            "eligible_for_edge_mode": true,
+            "eligible_for_standby_failover": true
+          },
+          "overall_health_at_transition": "CRITICAL_DEGRADED"
+        },
+        "rollback_to_primary": {
+          "event_id": "fo-ddca8e670f11",
+          "action": "ROLLBACK_TO_PRIMARY",
+          "from_state": "DEGRADED_EDGE_AUTONOMOUS",
+          "to_state": "PRIMARY_ACTIVE",
+          "secondary_verified": true,
+          "human_approved": false,
+          "duration_ms": 0.07,
+          "readiness": {
+            "edge_node_ready": true,
+            "standby_db_ready": true,
+            "eligible_for_edge_mode": true,
+            "eligible_for_standby_failover": true
+          },
+          "overall_health_at_transition": "HEALTHY"
+        }
+      }
+    },
+    {
+      "run_id": "sim-scen-03-0617d5",
+      "scenario_id": "SCEN-03",
+      "scenario_name": "Duplicate Transaction Replay & Idempotency",
+      "failure_injected_at": "2026-12-01T07:51:17.785793+00:00",
+      "detected_at": "2026-12-01T07:51:17.791272+00:00",
+      "recovery_initiated_at": "2026-12-01T07:51:17.791272+00:00",
+      "recovery_completed_at": "2026-12-01T07:51:17.794744+00:00",
+      "mttd_seconds": 0.0055,
+      "rto_seconds": 0.0035,
+      "rpo_seconds": 0.0,
+      "transactions_affected": 5,
+      "transactions_recovered": 5,
+      "duplicate_transactions": 5,
+      "lost_transactions": 0,
+      "consistency_verified": true,
+      "outcome": "PASSED",
+      "details": {
+        "edge_duplicates_suppressed": 5,
+        "cloud_ledger_duplicates_suppressed": 5,
+        "cloud_records_stored": 5
+      }
+    },
+    {
+      "run_id": "sim-scen-04-9f6443",
+      "scenario_id": "SCEN-04",
+      "scenario_name": "Synchronization Interruption & Checkpoint Resumption",
+      "failure_injected_at": "2026-12-01T07:51:17.795064+00:00",
+      "detected_at": "2026-12-01T07:51:17.799931+00:00",
+      "recovery_initiated_at": "2026-12-01T07:51:17.799931+00:00",
+      "recovery_completed_at": "2026-12-01T07:51:17.804841+00:00",
+      "mttd_seconds": 0.0049,
+      "rto_seconds": 0.0049,
+      "rpo_seconds": 0.0,
+      "transactions_affected": 8,
+      "transactions_recovered": 8,
+      "duplicate_transactions": 0,
+      "lost_transactions": 0,
+      "consistency_verified": true,
+      "outcome": "PASSED",
+      "details": {
+        "first_batch": {
+          "batch_id": "sync-d2f6a1b5b95d",
+          "attempted": 8,
+          "synced": 3,
+          "deduplicated": 0,
+          "conflicts_detected": 0,
+          "conflicts_resolved": 0,
+          "failed_isolated": 0,
+          "dlq_moved": 0,
+          "interrupted": true,
+          "message": "Sync interrupted after 3 items; checkpoint saved at seq 76.",
+          "throughput_tx_per_sec": 1295.41,
+          "details": [
+            {
+              "transaction_id": "tx-8662482452be41a8",
+              "outcome": "SYNCED_CLOUD",
+              "resolution": "CREATED",
+              "queue_emitted": true
+            },
+            {
+              "transaction_id": "tx-5fbfb2277da542b7",
+              "outcome": "SYNCED_CLOUD",
+              "resolution": "CREATED",
+              "queue_emitted": true
+            },
+            {
+              "transaction_id": "tx-d1d9973af9314d1a",
+              "outcome": "SYNCED_CLOUD",
+              "resolution": "CREATED",
+              "queue_emitted": true
+            }
+          ]
+        },
+        "resumed_batch": {
+          "batch_id": "sync-49cf0a72add9",
+          "attempted": 5,
+          "synced": 5,
+          "deduplicated": 0,
+          "conflicts_detected": 0,
+          "conflicts_resolved": 0,
+          "failed_isolated": 0,
+          "dlq_moved": 0,
+          "interrupted": false,
+          "message": "Synchronized 5 new, 0 deduplicated, 0 conflicts.",
+          "throughput_tx_per_sec": 1405.93,
+          "details": [
+            {
+              "transaction_id": "tx-fe8338d36f404977",
+              "outcome": "SYNCED_CLOUD",
+              "resolution": "CREATED",
+              "queue_emitted": true
+            },
+            {
+              "transaction_id": "tx-37dc33161db449a6",
+              "outcome": "SYNCED_CLOUD",
+              "resolution": "CREATED",
+              "queue_emitted": true
+            },
+            {
+              "transaction_id": "tx-2c7375012cd742be",
+              "outcome": "SYNCED_CLOUD",
+              "resolution": "CREATED",
+              "queue_emitted": true
+            },
+            {
+              "transaction_id": "tx-5f5a871121e7497b",
+              "outcome": "SYNCED_CLOUD",
+              "resolution": "CREATED",
+              "queue_emitted": true
+            },
+            {
+              "transaction_id": "tx-0b404eff7fb245e8",
+              "outcome": "SYNCED_CLOUD",
+              "resolution": "CREATED",
+              "queue_emitted": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "run_id": "sim-scen-05-394f77",
+      "scenario_id": "SCEN-05",
+      "scenario_name": "Cloud Storage (S3) Failure & Local Vault Resilience",
+      "failure_injected_at": "2026-12-01T07:51:17.806521+00:00",
+      "detected_at": "2026-12-01T07:51:17.807740+00:00",
+      "recovery_initiated_at": "2026-12-01T07:51:17.807741+00:00",
+      "recovery_completed_at": "2026-12-01T07:51:17.856239+00:00",
+      "mttd_seconds": 0.0012,
+      "rto_seconds": 0.0485,
+      "rpo_seconds": 0.0,
+      "transactions_affected": 1,
+      "transactions_recovered": 1,
+      "duplicate_transactions": 0,
+      "lost_transactions": 0,
+      "consistency_verified": true,
+      "outcome": "PASSED",
+      "details": {
+        "health": "CRITICAL_DEGRADED",
+        "backup": {
+          "backup_id": "bkp-20261201075117-6d0e0e",
+          "file_path": "/var/folders/32/k6dnlygs7jl84r59x8rtbjxc0000gn/T/cx_bench_zwt6w6zg/backups/bkp-20261201075117-6d0e0e.cxb.enc",
+          "storage_location": "local_vault",
+          "encrypted": true,
+          "checksum_sha256": "cc2cdda40e25deb6b3ec2a44188ff18abeb63a5d73cdc465729b8429ebd9c2be",
+          "size_bytes": 23244,
+          "edge_records": 82,
+          "cloud_records": 82,
+          "verified": true,
+          "cloud_upload_warning": "Cloud object storage (S3) is unreachable"
+        },
+        "verify": {
+          "backup_id": "bkp-20261201075117-6d0e0e",
+          "verified": true,
+          "checksum_sha256": "cc2cdda40e25deb6b3ec2a44188ff18abeb63a5d73cdc465729b8429ebd9c2be",
+          "edge_records": 82,
+          "cloud_records": 82
+        }
+      }
+    },
+    {
+      "run_id": "sim-scen-06-9defc0",
+      "scenario_id": "SCEN-06",
+      "scenario_name": "Primary API Failure & Edge Gateway Continuity",
+      "failure_injected_at": "2026-12-01T07:51:17.856614+00:00",
+      "detected_at": "2026-12-01T07:51:17.857989+00:00",
+      "recovery_initiated_at": "2026-12-01T07:51:17.860211+00:00",
+      "recovery_completed_at": "2026-12-01T07:51:17.865518+00:00",
+      "mttd_seconds": 0.0014,
+      "rto_seconds": 0.0053,
+      "rpo_seconds": 0.0,
+      "transactions_affected": 5,
+      "transactions_recovered": 5,
+      "duplicate_transactions": 0,
+      "lost_transactions": 0,
+      "consistency_verified": true,
+      "outcome": "PASSED",
+      "details": {
+        "recommended_action": "DEGRADE_TO_EDGE_AND_RESTART_API",
+        "sync": {
+          "batch_id": "sync-aea87452a0b5",
+          "attempted": 5,
+          "synced": 5,
+          "deduplicated": 0,
+          "conflicts_detected": 0,
+          "conflicts_resolved": 0,
+          "failed_isolated": 0,
+          "dlq_moved": 0,
+          "interrupted": false,
+          "message": "Synchronized 5 new, 0 deduplicated, 0 conflicts.",
+          "throughput_tx_per_sec": 1272.85,
+          "details": [
+            {
+              "transaction_id": "tx-5ef28fff7ebd4d15",
+              "outcome": "SYNCED_CLOUD",
+              "resolution": "CREATED",
+              "queue_emitted": true
+            },
+            {
+              "transaction_id": "tx-af8c25f014eb45a4",
+              "outcome": "SYNCED_CLOUD",
+              "resolution": "CREATED",
+              "queue_emitted": true
+            },
+            {
+              "transaction_id": "tx-4dc3d90bbf2b4310",
+              "outcome": "SYNCED_CLOUD",
+              "resolution": "CREATED",
+              "queue_emitted": true
+            },
+            {
+              "transaction_id": "tx-d282a1ee920e4a0f",
+              "outcome": "SYNCED_CLOUD",
+              "resolution": "CREATED",
+              "queue_emitted": true
+            },
+            {
+              "transaction_id": "tx-135172babd4642c9",
+              "outcome": "SYNCED_CLOUD",
+              "resolution": "CREATED",
+              "queue_emitted": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "run_id": "sim-scen-07-7d4c9e",
+      "scenario_id": "SCEN-07",
+      "scenario_name": "Backup Restoration & Data Consistency Validation",
+      "failure_injected_at": "2026-12-01T07:51:17.872226+00:00",
+      "detected_at": "2026-12-01T07:51:17.891403+00:00",
+      "recovery_initiated_at": "2026-12-01T07:51:17.891403+00:00",
+      "recovery_completed_at": "2026-12-01T07:51:17.920746+00:00",
+      "mttd_seconds": 0.0192,
+      "rto_seconds": 0.0293,
+      "rpo_seconds": 0.0,
+      "transactions_affected": 93,
+      "transactions_recovered": 93,
+      "duplicate_transactions": 0,
+      "lost_transactions": 0,
+      "consistency_verified": true,
+      "outcome": "PASSED",
+      "details": {
+        "backup": {
+          "backup_id": "bkp-20261201075117-edfa31",
+          "file_path": "/var/folders/32/k6dnlygs7jl84r59x8rtbjxc0000gn/T/cx_bench_zwt6w6zg/backups/bkp-20261201075117-edfa31.cxb.enc",
+          "storage_location": "local_vault+local_emulated",
+          "encrypted": true,
+          "checksum_sha256": "731b80d8aa21a55d521f261d96a791d163c5378842a744f7865c451ac7ebb8fe",
+          "size_bytes": 27300,
+          "edge_records": 93,
+          "cloud_records": 93,
+          "verified": true,
+          "cloud_upload_warning": null
+        },
+        "restore": {
+          "recovery_id": "rec-2adcd5bfb461",
+          "backup_id": "bkp-20261201075117-edfa31",
+          "recovery_type": "STANDBY_RESTORE",
+          "records_restored": 93,
+          "consistency_verified": true,
+          "target_rto_seconds": 30.0,
+          "measured_rto_seconds": 0.0284,
+          "rto_met": true,
+          "target_rpo_seconds": 5.0,
+          "measured_rpo_seconds": 0.0,
+          "rpo_met": true,
+          "outcome": "SUCCESS"
+        }
+      }
+    },
+    {
+      "run_id": "sim-scen-08-f81506",
+      "scenario_id": "SCEN-08",
+      "scenario_name": "Message Queue (SQS) Failure & Event Persistence",
+      "failure_injected_at": "2026-12-01T07:51:17.921067+00:00",
+      "detected_at": "2026-12-01T07:51:17.922311+00:00",
+      "recovery_initiated_at": "2026-12-01T07:51:17.925014+00:00",
+      "recovery_completed_at": "2026-12-01T07:51:17.930882+00:00",
+      "mttd_seconds": 0.0012,
+      "rto_seconds": 0.0059,
+      "rpo_seconds": 0.0,
+      "transactions_affected": 6,
+      "transactions_recovered": 6,
+      "duplicate_transactions": 0,
+      "lost_transactions": 0,
+      "consistency_verified": true,
+      "outcome": "PASSED",
+      "details": {
+        "health": "CRITICAL_DEGRADED",
+        "sync": {
+          "batch_id": "sync-ee4e90327a8b",
+          "attempted": 6,
+          "synced": 6,
+          "deduplicated": 0,
+          "conflicts_detected": 0,
+          "conflicts_resolved": 0,
+          "failed_isolated": 0,
+          "dlq_moved": 0,
+          "interrupted": false,
+          "message": "Synchronized 6 new, 0 deduplicated, 0 conflicts.",
+          "throughput_tx_per_sec": 1368.52,
+          "details": [
+            {
+              "transaction_id": "tx-a7905319e9ba461d",
+              "outcome": "SYNCED_CLOUD",
+              "resolution": "CREATED",
+              "queue_emitted": false
+            },
+            {
+              "transaction_id": "tx-c9f6b006adf0439e",
+              "outcome": "SYNCED_CLOUD",
+              "resolution": "CREATED",
+              "queue_emitted": false
+            },
+            {
+              "transaction_id": "tx-3b8ffa762e7142fd",
+              "outcome": "SYNCED_CLOUD",
+              "resolution": "CREATED",
+              "queue_emitted": false
+            },
+            {
+              "transaction_id": "tx-70e6676c3b034e21",
+              "outcome": "SYNCED_CLOUD",
+              "resolution": "CREATED",
+              "queue_emitted": false
+            },
+            {
+              "transaction_id": "tx-19ba17dc9a264e36",
+              "outcome": "SYNCED_CLOUD",
+              "resolution": "CREATED",
+              "queue_emitted": false
+            },
+            {
+              "transaction_id": "tx-1c483b8b77074f54",
+              "outcome": "SYNCED_CLOUD",
+              "resolution": "CREATED",
+              "queue_emitted": false
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

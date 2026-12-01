@@ -1,0 +1,11 @@
+environment            = "production"
+aws_region             = "ap-northeast-1"
+dr_secondary_region    = "ap-southeast-1"
+vpc_cidr               = "10.22.0.0/16"
+enable_nat_gateway     = true
+enable_ec2_compute     = true
+ec2_instance_type      = "t4g.small"
+enable_rds             = true
+rds_instance_class     = "db.t4g.small"
+enable_cross_region_dr = true
+allowed_cidr_blocks    = ["10.22.0.0/16"]

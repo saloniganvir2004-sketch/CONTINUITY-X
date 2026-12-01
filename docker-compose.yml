@@ -1,0 +1,49 @@
+services:
+  continuity-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: continuity-x-api
+    env_file:
+      - .env.example
+    environment:
+      - CX_API_HOST=0.0.0.0
+      - CX_API_PORT=8000
+      - CX_EDGE_DB_URL=sqlite:////app/data/edge_continuity.db
+      - CX_PRIMARY_DB_URL=sqlite:////app/data/cloud_primary.db
+      - CX_STANDBY_DB_URL=sqlite:////app/data/cloud_standby.db
+    ports:
+      - "8000:8000"
+    volumes:
+      - continuity_data:/app/data
+      - continuity_backups:/app/backups
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  continuity-dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: continuity-x-dashboard
+    depends_on:
+      continuity-api:
+        condition: service_healthy
+    env_file:
+      - .env.example
+    environment:
+      - CX_EDGE_DB_URL=sqlite:////app/data/edge_continuity.db
+      - CX_PRIMARY_DB_URL=sqlite:////app/data/cloud_primary.db
+      - CX_STANDBY_DB_URL=sqlite:////app/data/cloud_standby.db
+    command: ["streamlit", "run", "dashboard/app.py", "--server.address=0.0.0.0", "--server.port=8501", "--server.headless=true"]
+    ports:
+      - "8501:8501"
+    volumes:
+      - continuity_data:/app/data
+      - continuity_backups:/app/backups
+
+volumes:
+  continuity_data:
+  continuity_backups:

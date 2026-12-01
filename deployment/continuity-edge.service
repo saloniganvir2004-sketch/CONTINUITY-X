@@ -1,0 +1,15 @@
+[Unit]
+Description=CONTINUITY-X Edge Operational Continuity API
+After=network.target
+
+[Service]
+Type=simple
+User=continuity
+WorkingDirectory=/opt/continuity-x
+EnvironmentFile=/opt/continuity-x/.env
+ExecStart=/opt/continuity-x/.venv/bin/uvicorn backend.main:app --host 127.0.0.1 --port 8000
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
