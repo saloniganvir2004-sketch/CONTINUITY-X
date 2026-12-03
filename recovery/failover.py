@@ -5,16 +5,17 @@ eligibility validation, human approval gates for high-risk transitions,
 event history, and rollback support.
 """
 
+import logging
 import time
 import uuid
-from typing import Any, Dict, List
+from typing import Any
+
 from sqlalchemy import select
 
 from backend.config import Settings
 from backend.database import DatabaseManager
 from backend.fault_state import FaultController
 from backend.models import FailoverEvent, FailoverRequest
-
 
 VALID_STATES = {
     "PRIMARY_ACTIVE",
@@ -45,7 +46,7 @@ class FailoverOrchestrationEngine:
     def current_state(self) -> str:
         return self._current_state
 
-    def check_secondary_readiness(self) -> Dict[str, Any]:
+    def check_secondary_readiness(self) -> dict[str, Any]:
         """Validate standby DB and edge continuity node BEFORE allowing failover."""
         edge_ok = self.db.ping_edge()
         standby_ok = self.db.ping_standby()
@@ -56,7 +57,9 @@ class FailoverOrchestrationEngine:
             "eligible_for_standby_failover": edge_ok and standby_ok,
         }
 
-    def execute_transition(self, req: FailoverRequest, health_report: Dict[str, Any]) -> Dict[str, Any]:
+    def execute_transition(
+        self, req: FailoverRequest, health_report: dict[str, Any]
+    ) -> dict[str, Any]:
         t0 = time.perf_counter()
         target = req.target_mode
         if target not in VALID_STATES:
@@ -79,16 +82,18 @@ class FailoverOrchestrationEngine:
                     "Human approval is mandatory before promoting standby database (FAILOVER_STANDBY_ACTIVE)."
                 )
 
-        if target == "PRIMARY_ACTIVE" and from_state != "PRIMARY_ACTIVE":
-            # Rollback verification: ensure primary DB & network are actually healthy again
-            if not (
+        if (
+            target == "PRIMARY_ACTIVE"
+            and from_state != "PRIMARY_ACTIVE"
+            and not (
                 self.fault_controller.is_cloud_reachable()
                 and self.fault_controller.is_primary_db_available()
                 and self.db.ping_primary()
-            ):
-                raise FailoverBlockedError(
-                    "Rollback to PRIMARY_ACTIVE blocked: primary database or cloud connectivity still unhealthy."
-                )
+            )
+        ):
+            raise FailoverBlockedError(
+                "Rollback to PRIMARY_ACTIVE blocked: primary database or cloud connectivity still unhealthy."
+            )
 
         self._current_state = target
         duration_ms = round((time.perf_counter() - t0) * 1000.0, 2)
@@ -136,8 +141,8 @@ class FailoverOrchestrationEngine:
                             duration_ms=duration_ms,
                         )
                     )
-            except Exception:
-                pass
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("Optional operation failed: %s", exc)
 
         return {
             "event_id": event_id,
@@ -151,7 +156,7 @@ class FailoverOrchestrationEngine:
             "overall_health_at_transition": health_report.get("overall_status"),
         }
 
-    def list_history(self, limit: int = 30) -> List[FailoverEvent]:
+    def list_history(self, limit: int = 30) -> list[FailoverEvent]:
         with self.db.standby_session() as st_sess:
             return list(
                 st_sess.execute(
@@ -160,3 +165,6 @@ class FailoverOrchestrationEngine:
                 .scalars()
                 .all()
             )
+
+
+logger = logging.getLogger(__name__)

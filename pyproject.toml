@@ -42,3 +42,22 @@ asyncio_mode = "auto"
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = [
+    "backend*",
+    "cloud*",
+    "dashboard*",
+    "edge*",
+    "monitoring*",
+    "recovery*",
+    "security*",
+    "simulations*",
+    "synchronization*",
+]
+namespaces = true
+
+[tool.ruff.lint.per-file-ignores]
+"backend/api.py" = ["B008"]
+"backend/routers/*.py" = ["B008"]

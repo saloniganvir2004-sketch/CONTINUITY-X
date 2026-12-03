@@ -8,8 +8,9 @@ failed-event isolation, and explicit conflict resolution.
 import json
 import time
 import uuid
-from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
 from sqlalchemy import select
 
 from backend.config import Settings
@@ -49,7 +50,7 @@ class CloudSynchronizationEngine:
 
     def _ensure_utc(self, dt: datetime) -> datetime:
         if dt.tzinfo is None:
-            return dt.replace(tzinfo=timezone.utc)
+            return dt.replace(tzinfo=UTC)
         return dt
 
     def _resolve_conflict(
@@ -57,7 +58,7 @@ class CloudSynchronizationEngine:
         cloud_session,
         tx: EdgeTransaction,
         existing_record: CloudRecord,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Apply explicit conflict resolution policy without blindly overwriting newer data."""
         policy = self.settings.conflict_policy
         tx_created = self._ensure_utc(tx.created_at)
@@ -75,7 +76,7 @@ class CloudSynchronizationEngine:
             existing_record.payload_checksum = tx.payload_checksum
             existing_record.emergency_override = tx.emergency_override
             existing_record.record_updated_at = tx_created
-            existing_record.synced_at = datetime.now(timezone.utc)
+            existing_record.synced_at = datetime.now(UTC)
             return {"conflict": False, "resolved": True, "resolution": "FORWARD_UPDATE"}
 
         # Explicit conflict detected
@@ -112,8 +113,8 @@ class CloudSynchronizationEngine:
                 existing_record.payload_json = tx.payload_json
                 existing_record.payload_checksum = tx.payload_checksum
                 existing_record.emergency_override = True
-                existing_record.record_updated_at = datetime.now(timezone.utc)
-                existing_record.synced_at = datetime.now(timezone.utc)
+                existing_record.record_updated_at = datetime.now(UTC)
+                existing_record.synced_at = datetime.now(UTC)
                 notes = "Clinical emergency override applied over non-emergency cloud record."
             else:
                 resolution = "SERVER_RECORD_PRESERVED"
@@ -127,7 +128,7 @@ class CloudSynchronizationEngine:
                 existing_record.payload_json = tx.payload_json
                 existing_record.payload_checksum = tx.payload_checksum
                 existing_record.record_updated_at = tx_created
-                existing_record.synced_at = datetime.now(timezone.utc)
+                existing_record.synced_at = datetime.now(UTC)
                 notes = "Incoming record timestamp was newer."
             else:
                 resolution = "SERVER_RECORD_PRESERVED"
@@ -156,7 +157,7 @@ class CloudSynchronizationEngine:
         }
 
     def sync_pending(
-        self, batch_size: Optional[int] = None, bypass_retry_backoff: bool = False
+        self, batch_size: int | None = None, bypass_retry_backoff: bool = False
     ) -> SyncResult:
         """Synchronize pending transactions in causal sequence order."""
         started = time.perf_counter()
@@ -209,7 +210,7 @@ class CloudSynchronizationEngine:
         if fault_state.injected_latency_ms > 0:
             time.sleep(min(fault_state.injected_latency_ms / 1000.0, 1.5))
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         with self.db.edge_session() as edge_sess:
             q_items = list(
                 edge_sess.execute(
@@ -225,7 +226,7 @@ class CloudSynchronizationEngine:
                 .scalars()
                 .all()
             )
-            eligible_tx_ids: List[str] = []
+            eligible_tx_ids: list[str] = []
             for item in q_items:
                 if (
                     bypass_retry_backoff
@@ -256,7 +257,7 @@ class CloudSynchronizationEngine:
         dlq_moved = 0
         interrupted = False
         last_synced_seq = 0
-        details: List[Dict[str, Any]] = []
+        details: list[dict[str, Any]] = []
 
         interrupt_after = fault_state.interrupt_sync_after_n
 
@@ -308,7 +309,9 @@ class CloudSynchronizationEngine:
                     if idem_status == "CHECKSUM_MISMATCH":
                         with self.db.edge_session() as edge_sess:
                             tx_e = edge_sess.execute(
-                                select(EdgeTransaction).where(EdgeTransaction.transaction_id == tx_id)
+                                select(EdgeTransaction).where(
+                                    EdgeTransaction.transaction_id == tx_id
+                                )
                             ).scalar_one()
                             q_e = edge_sess.execute(
                                 select(EdgeSyncQueueItem).where(
@@ -326,7 +329,9 @@ class CloudSynchronizationEngine:
                         deduplicated += 1
                         with self.db.edge_session() as edge_sess:
                             tx_e = edge_sess.execute(
-                                select(EdgeTransaction).where(EdgeTransaction.transaction_id == tx_id)
+                                select(EdgeTransaction).where(
+                                    EdgeTransaction.transaction_id == tx_id
+                                )
                             ).scalar_one()
                             q_e = edge_sess.execute(
                                 select(EdgeSyncQueueItem).where(
@@ -334,7 +339,7 @@ class CloudSynchronizationEngine:
                                 )
                             ).scalar_one()
                             tx_e.status = TransactionStatus.SYNCED_CLOUD.value
-                            tx_e.synced_at = datetime.now(timezone.utc)
+                            tx_e.synced_at = datetime.now(UTC)
                             q_e.queue_status = SyncQueueStatus.COMPLETED.value
                         last_synced_seq = max(last_synced_seq, tx.sequence_number)
                         details.append({"transaction_id": tx_id, "outcome": "DEDUPLICATED"})
@@ -361,7 +366,7 @@ class CloudSynchronizationEngine:
                                 payload_checksum=tx.payload_checksum,
                                 emergency_override=tx.emergency_override,
                                 record_updated_at=self._ensure_utc(tx.created_at),
-                                synced_at=datetime.now(timezone.utc),
+                                synced_at=datetime.now(UTC),
                             )
                         )
                     else:
@@ -381,7 +386,7 @@ class CloudSynchronizationEngine:
                     q_e = edge_sess.execute(
                         select(EdgeSyncQueueItem).where(EdgeSyncQueueItem.transaction_id == tx_id)
                     ).scalar_one()
-                    now_done = datetime.now(timezone.utc)
+                    now_done = datetime.now(UTC)
                     tx_e.status = final_tx_status
                     tx_e.updated_at = now_done
                     tx_e.synced_at = now_done
@@ -410,7 +415,7 @@ class CloudSynchronizationEngine:
                     }
                 )
 
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001
                 with self.db.edge_session() as edge_sess:
                     q_e = edge_sess.execute(
                         select(EdgeSyncQueueItem).where(EdgeSyncQueueItem.transaction_id == tx_id)
@@ -420,17 +425,19 @@ class CloudSynchronizationEngine:
                     ).scalar_one()
                     q_e.retry_count += 1
                     q_e.last_error = str(exc)
-                    q_e.updated_at = datetime.now(timezone.utc)
+                    q_e.updated_at = datetime.now(UTC)
                     if q_e.retry_count >= self.settings.sync_max_retries:
                         q_e.queue_status = SyncQueueStatus.DLQ.value
                         tx_e.status = TransactionStatus.DLQ.value
                         dlq_moved += 1
                     else:
-                        backoff = min(2 ** q_e.retry_count, 60)
+                        backoff = min(2**q_e.retry_count, 60)
                         q_e.queue_status = SyncQueueStatus.RETRY_WAIT.value
-                        q_e.next_retry_at = datetime.now(timezone.utc) + timedelta(seconds=backoff)
+                        q_e.next_retry_at = datetime.now(UTC) + timedelta(seconds=backoff)
                         failed_isolated += 1
-                details.append({"transaction_id": tx_id, "outcome": "RETRY_OR_DLQ", "error": str(exc)})
+                details.append(
+                    {"transaction_id": tx_id, "outcome": "RETRY_OR_DLQ", "error": str(exc)}
+                )
 
         # Persist checkpoint in Cloud Primary
         with self.db.primary_session() as cloud_sess:
@@ -470,7 +477,7 @@ class CloudSynchronizationEngine:
             details=details,
         )
 
-    def replay_duplicate_check(self, transaction_id: str) -> Dict[str, Any]:
+    def replay_duplicate_check(self, transaction_id: str) -> dict[str, Any]:
         """Re-submit an existing transaction directly through the idempotency ledger to verify duplicate prevention."""
         with self.db.edge_session() as edge_sess:
             tx = edge_sess.execute(
@@ -489,7 +496,7 @@ class CloudSynchronizationEngine:
                 "prevented_duplicate": status == "DUPLICATE_REPLAY",
             }
 
-    def list_conflicts(self, limit: int = 50) -> List[ConflictRecord]:
+    def list_conflicts(self, limit: int = 50) -> list[ConflictRecord]:
         with self.db.primary_session() as cloud_sess:
             return list(
                 cloud_sess.execute(
@@ -499,7 +506,7 @@ class CloudSynchronizationEngine:
                 .all()
             )
 
-    def list_checkpoints(self, limit: int = 30) -> List[SyncCheckpoint]:
+    def list_checkpoints(self, limit: int = 30) -> list[SyncCheckpoint]:
         with self.db.primary_session() as cloud_sess:
             return list(
                 cloud_sess.execute(

@@ -1,9 +1,8 @@
 """Controllable fault injection state for reproducible failure simulations."""
 
-from dataclasses import dataclass, field, asdict
-from datetime import datetime, timezone
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
 from threading import RLock
-from typing import Dict, Optional
 
 
 @dataclass
@@ -18,11 +17,11 @@ class FaultState:
     sync_interrupted: bool = False
     region_unavailable: bool = False
     injected_latency_ms: float = 0.0
-    interrupt_sync_after_n: Optional[int] = None
-    last_updated: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
-    active_scenario: Optional[str] = None
+    interrupt_sync_after_n: int | None = None
+    last_updated: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
+    active_scenario: str | None = None
 
-    def to_dict(self) -> Dict[str, object]:
+    def to_dict(self) -> dict[str, object]:
         return asdict(self)
 
 
@@ -40,16 +39,16 @@ class FaultController:
     def inject(
         self,
         *,
-        internet_outage: Optional[bool] = None,
-        primary_db_down: Optional[bool] = None,
-        cloud_storage_down: Optional[bool] = None,
-        primary_api_down: Optional[bool] = None,
-        message_queue_down: Optional[bool] = None,
-        sync_interrupted: Optional[bool] = None,
-        region_unavailable: Optional[bool] = None,
-        injected_latency_ms: Optional[float] = None,
-        interrupt_sync_after_n: Optional[int] = None,
-        active_scenario: Optional[str] = None,
+        internet_outage: bool | None = None,
+        primary_db_down: bool | None = None,
+        cloud_storage_down: bool | None = None,
+        primary_api_down: bool | None = None,
+        message_queue_down: bool | None = None,
+        sync_interrupted: bool | None = None,
+        region_unavailable: bool | None = None,
+        injected_latency_ms: float | None = None,
+        interrupt_sync_after_n: int | None = None,
+        active_scenario: str | None = None,
     ) -> FaultState:
         with self._lock:
             if internet_outage is not None:
@@ -72,14 +71,14 @@ class FaultController:
                 self._state.interrupt_sync_after_n = interrupt_sync_after_n
             if active_scenario is not None:
                 self._state.active_scenario = active_scenario
-            self._state.last_updated = datetime.now(timezone.utc).isoformat()
+            self._state.last_updated = datetime.now(UTC).isoformat()
             return self.get_state()
 
     def clear_sync_breakpoint(self) -> None:
         with self._lock:
             self._state.interrupt_sync_after_n = None
             self._state.sync_interrupted = False
-            self._state.last_updated = datetime.now(timezone.utc).isoformat()
+            self._state.last_updated = datetime.now(UTC).isoformat()
 
     def reset_all(self) -> FaultState:
         with self._lock:
@@ -92,28 +91,16 @@ class FaultController:
 
     def is_primary_db_available(self) -> bool:
         with self._lock:
-            return (
-                self.is_cloud_reachable()
-                and not self._state.primary_db_down
-            )
+            return self.is_cloud_reachable() and not self._state.primary_db_down
 
     def is_storage_available(self) -> bool:
         with self._lock:
-            return (
-                self.is_cloud_reachable()
-                and not self._state.cloud_storage_down
-            )
+            return self.is_cloud_reachable() and not self._state.cloud_storage_down
 
     def is_queue_available(self) -> bool:
         with self._lock:
-            return (
-                self.is_cloud_reachable()
-                and not self._state.message_queue_down
-            )
+            return self.is_cloud_reachable() and not self._state.message_queue_down
 
     def is_primary_api_available(self) -> bool:
         with self._lock:
-            return (
-                self.is_cloud_reachable()
-                and not self._state.primary_api_down
-            )
+            return self.is_cloud_reachable() and not self._state.primary_api_down

@@ -6,22 +6,22 @@ measured timestamps (injection, detection, recovery initiation, completion, RTO,
 """
 
 import json
+import logging
 import uuid
-from datetime import datetime, timezone
-from typing import Any, Dict, List
+from datetime import UTC, datetime
+from typing import Any
+
 from sqlalchemy import func, select
 
 from backend.container import ContinuityContainer
 from backend.models import (
     CloudRecord,
-    EdgeTransaction,
     EntityType,
     FailoverRequest,
     PriorityLevel,
     SimulationRunRecord,
     TransactionCreateRequest,
 )
-
 
 SCENARIO_CATALOG = [
     {
@@ -73,7 +73,9 @@ class FailureSimulationLab:
     def __init__(self, container: ContinuityContainer) -> None:
         self.c = container
 
-    def _synthetic_tx(self, idx: int, prefix: str, emergency: bool = False) -> TransactionCreateRequest:
+    def _synthetic_tx(
+        self, idx: int, prefix: str, emergency: bool = False
+    ) -> TransactionCreateRequest:
         entity_types = [
             EntityType.PATIENT_INTAKE,
             EntityType.DIAGNOSTIC_ORDER,
@@ -113,8 +115,8 @@ class FailureSimulationLab:
         lost: int,
         consistent: bool,
         outcome: str,
-        details: Dict[str, Any],
-    ) -> Dict[str, Any]:
+        details: dict[str, Any],
+    ) -> dict[str, Any]:
         mttd = round(max(0.0, (detected_at - injected_at).total_seconds()), 4)
         rto = round(max(0.0, (recovery_done_at - recovery_init_at).total_seconds()), 4)
 
@@ -163,8 +165,8 @@ class FailureSimulationLab:
                             details_json=json.dumps(details, default=str),
                         )
                     )
-            except Exception:
-                pass
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("Optional operation failed: %s", exc)
 
         return {
             "run_id": run_id,
@@ -186,7 +188,7 @@ class FailureSimulationLab:
             "details": details,
         }
 
-    def run_scenario(self, scenario_id: str) -> Dict[str, Any]:
+    def run_scenario(self, scenario_id: str) -> dict[str, Any]:
         """Execute a specific scenario by ID (SCEN-01 .. SCEN-08)."""
         self.c.fault_controller.reset_all()
         if self.c.failover.current_state != "PRIMARY_ACTIVE":
@@ -195,8 +197,8 @@ class FailureSimulationLab:
                     FailoverRequest(target_mode="PRIMARY_ACTIVE", reason="Reset before scenario"),
                     self.c.detector.run_health_check(persist=False),
                 )
-            except Exception:
-                pass
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("Optional operation failed: %s", exc)
 
         tag = uuid.uuid4().hex[:6].upper()
         run_id = f"sim-{scenario_id.lower()}-{tag.lower()}"
@@ -222,22 +224,22 @@ class FailureSimulationLab:
         finally:
             self.c.fault_controller.reset_all()
 
-    def _run_internet_outage(self, run_id: str, tag: str) -> Dict[str, Any]:
-        injected_at = datetime.now(timezone.utc)
+    def _run_internet_outage(self, run_id: str, tag: str) -> dict[str, Any]:
+        injected_at = datetime.now(UTC)
         self.c.fault_controller.inject(internet_outage=True, active_scenario="SCEN-01")
         health = self.c.detector.run_consecutive_probes(self.c.settings.failure_threshold)
-        detected_at = datetime.now(timezone.utc)
+        detected_at = datetime.now(UTC)
 
         tx_ids = []
         for i in range(10):
             tx, _ = self.c.edge.accept_transaction(self._synthetic_tx(i, f"NET{tag}"))
             tx_ids.append(tx.transaction_id)
 
-        recovery_init_at = datetime.now(timezone.utc)
+        recovery_init_at = datetime.now(UTC)
         self.c.fault_controller.reset_all()
         sync_res = self.c.sync.sync_pending(batch_size=50, bypass_retry_backoff=True)
         consistency = self.c.integrity.verify_consistency()
-        recovery_done_at = datetime.now(timezone.utc)
+        recovery_done_at = datetime.now(UTC)
 
         recovered = sync_res.synced
         lost = max(0, len(tx_ids) - recovered)
@@ -260,15 +262,17 @@ class FailureSimulationLab:
             details={"health_status": health["overall_status"], "sync": sync_res.model_dump()},
         )
 
-    def _run_database_failure(self, run_id: str, tag: str) -> Dict[str, Any]:
-        injected_at = datetime.now(timezone.utc)
+    def _run_database_failure(self, run_id: str, tag: str) -> dict[str, Any]:
+        injected_at = datetime.now(UTC)
         self.c.fault_controller.inject(primary_db_down=True, active_scenario="SCEN-02")
         health = self.c.detector.run_consecutive_probes(self.c.settings.failure_threshold)
-        detected_at = datetime.now(timezone.utc)
+        detected_at = datetime.now(UTC)
 
         decision = self.c.intelligent.evaluate(health)
         fo_edge = self.c.failover.execute_transition(
-            FailoverRequest(target_mode="DEGRADED_EDGE_AUTONOMOUS", reason="SCEN-02 primary DB down"),
+            FailoverRequest(
+                target_mode="DEGRADED_EDGE_AUTONOMOUS", reason="SCEN-02 primary DB down"
+            ),
             health,
         )
 
@@ -277,7 +281,7 @@ class FailureSimulationLab:
             tx, _ = self.c.edge.accept_transaction(self._synthetic_tx(i, f"DB{tag}"))
             tx_ids.append(tx.transaction_id)
 
-        recovery_init_at = datetime.now(timezone.utc)
+        recovery_init_at = datetime.now(UTC)
         self.c.fault_controller.reset_all()
         fo_back = self.c.failover.execute_transition(
             FailoverRequest(target_mode="PRIMARY_ACTIVE", reason="SCEN-02 primary DB restored"),
@@ -285,7 +289,7 @@ class FailureSimulationLab:
         )
         sync_res = self.c.sync.sync_pending(batch_size=50, bypass_retry_backoff=True)
         consistency = self.c.integrity.verify_consistency()
-        recovery_done_at = datetime.now(timezone.utc)
+        recovery_done_at = datetime.now(UTC)
 
         lost = max(0, len(tx_ids) - sync_res.synced)
         outcome = "PASSED" if lost == 0 and consistency["consistent"] else "FAILED"
@@ -311,8 +315,8 @@ class FailureSimulationLab:
             },
         )
 
-    def _run_duplicate_transactions(self, run_id: str, tag: str) -> Dict[str, Any]:
-        injected_at = datetime.now(timezone.utc)
+    def _run_duplicate_transactions(self, run_id: str, tag: str) -> dict[str, Any]:
+        injected_at = datetime.now(UTC)
         reqs = []
         tx_ids = []
         for i in range(5):
@@ -327,8 +331,8 @@ class FailureSimulationLab:
             tx_ids.append(tx.transaction_id)
 
         self.c.sync.sync_pending(batch_size=50, bypass_retry_backoff=True)
-        detected_at = datetime.now(timezone.utc)
-        recovery_init_at = datetime.now(timezone.utc)
+        detected_at = datetime.now(UTC)
+        recovery_init_at = datetime.now(UTC)
 
         edge_dups = 0
         cloud_dups = 0
@@ -351,10 +355,13 @@ class FailureSimulationLab:
             )
 
         consistency = self.c.integrity.verify_consistency()
-        recovery_done_at = datetime.now(timezone.utc)
+        recovery_done_at = datetime.now(UTC)
         outcome = (
             "PASSED"
-            if edge_dups == 5 and cloud_dups == 5 and matching_records == 5 and consistency["consistent"]
+            if edge_dups == 5
+            and cloud_dups == 5
+            and matching_records == 5
+            and consistency["consistent"]
             else "FAILED"
         )
         return self._persist_run(
@@ -379,8 +386,8 @@ class FailureSimulationLab:
             },
         )
 
-    def _run_sync_interruption(self, run_id: str, tag: str) -> Dict[str, Any]:
-        injected_at = datetime.now(timezone.utc)
+    def _run_sync_interruption(self, run_id: str, tag: str) -> dict[str, Any]:
+        injected_at = datetime.now(UTC)
         self.c.fault_controller.inject(internet_outage=True, active_scenario="SCEN-04")
         for i in range(8):
             self.c.edge.accept_transaction(self._synthetic_tx(i, f"INT{tag}"))
@@ -388,13 +395,13 @@ class FailureSimulationLab:
         self.c.fault_controller.reset_all()
         self.c.fault_controller.inject(interrupt_sync_after_n=3, active_scenario="SCEN-04")
         first_sync = self.c.sync.sync_pending(batch_size=50, bypass_retry_backoff=True)
-        detected_at = datetime.now(timezone.utc)
+        detected_at = datetime.now(UTC)
 
-        recovery_init_at = datetime.now(timezone.utc)
+        recovery_init_at = datetime.now(UTC)
         self.c.fault_controller.clear_sync_breakpoint()
         second_sync = self.c.sync.sync_pending(batch_size=50, bypass_retry_backoff=True)
         consistency = self.c.integrity.verify_consistency()
-        recovery_done_at = datetime.now(timezone.utc)
+        recovery_done_at = datetime.now(UTC)
 
         total_synced = first_sync.synced + second_sync.synced
         lost = max(0, 8 - total_synced)
@@ -424,20 +431,20 @@ class FailureSimulationLab:
             },
         )
 
-    def _run_storage_failure(self, run_id: str, tag: str) -> Dict[str, Any]:
+    def _run_storage_failure(self, run_id: str, tag: str) -> dict[str, Any]:
         self.c.edge.accept_transaction(self._synthetic_tx(1, f"STR{tag}"))
         self.c.sync.sync_pending(batch_size=20, bypass_retry_backoff=True)
 
-        injected_at = datetime.now(timezone.utc)
+        injected_at = datetime.now(UTC)
         self.c.fault_controller.inject(cloud_storage_down=True, active_scenario="SCEN-05")
         health = self.c.detector.run_consecutive_probes(self.c.settings.failure_threshold)
-        detected_at = datetime.now(timezone.utc)
+        detected_at = datetime.now(UTC)
 
-        recovery_init_at = datetime.now(timezone.utc)
+        recovery_init_at = datetime.now(UTC)
         bkp = self.c.dr.create_backup(source_store="edge_and_primary", encrypt=True)
         self.c.fault_controller.reset_all()
         verify = self.c.dr.verify_backup_integrity(bkp["backup_id"])
-        recovery_done_at = datetime.now(timezone.utc)
+        recovery_done_at = datetime.now(UTC)
 
         outcome = (
             "PASSED"
@@ -462,11 +469,11 @@ class FailureSimulationLab:
             details={"health": health["overall_status"], "backup": bkp, "verify": verify},
         )
 
-    def _run_api_failure(self, run_id: str, tag: str) -> Dict[str, Any]:
-        injected_at = datetime.now(timezone.utc)
+    def _run_api_failure(self, run_id: str, tag: str) -> dict[str, Any]:
+        injected_at = datetime.now(UTC)
         self.c.fault_controller.inject(primary_api_down=True, active_scenario="SCEN-06")
         health = self.c.detector.run_consecutive_probes(self.c.settings.failure_threshold)
-        detected_at = datetime.now(timezone.utc)
+        detected_at = datetime.now(UTC)
         decision = self.c.intelligent.evaluate(health)
 
         tx_ids = []
@@ -474,11 +481,11 @@ class FailureSimulationLab:
             tx, _ = self.c.edge.accept_transaction(self._synthetic_tx(i, f"API{tag}"))
             tx_ids.append(tx.transaction_id)
 
-        recovery_init_at = datetime.now(timezone.utc)
+        recovery_init_at = datetime.now(UTC)
         self.c.fault_controller.reset_all()
         sync_res = self.c.sync.sync_pending(batch_size=50, bypass_retry_backoff=True)
         consistency = self.c.integrity.verify_consistency()
-        recovery_done_at = datetime.now(timezone.utc)
+        recovery_done_at = datetime.now(UTC)
 
         lost = max(0, len(tx_ids) - sync_res.synced)
         outcome = "PASSED" if lost == 0 and consistency["consistent"] else "FAILED"
@@ -497,21 +504,24 @@ class FailureSimulationLab:
             lost=lost,
             consistent=consistency["consistent"],
             outcome=outcome,
-            details={"recommended_action": decision.recommended_action, "sync": sync_res.model_dump()},
+            details={
+                "recommended_action": decision.recommended_action,
+                "sync": sync_res.model_dump(),
+            },
         )
 
-    def _run_recovery_validation(self, run_id: str, tag: str) -> Dict[str, Any]:
+    def _run_recovery_validation(self, run_id: str, tag: str) -> dict[str, Any]:
         for i in range(6):
             self.c.edge.accept_transaction(self._synthetic_tx(i, f"REC{tag}"))
         self.c.sync.sync_pending(batch_size=50, bypass_retry_backoff=True)
 
-        injected_at = datetime.now(timezone.utc)
+        injected_at = datetime.now(UTC)
         bkp = self.c.dr.create_backup(source_store="edge_and_primary", encrypt=True)
-        detected_at = datetime.now(timezone.utc)
+        detected_at = datetime.now(UTC)
 
-        recovery_init_at = datetime.now(timezone.utc)
+        recovery_init_at = datetime.now(UTC)
         restore = self.c.dr.restore_backup(bkp["backup_id"], verify_only=False)
-        recovery_done_at = datetime.now(timezone.utc)
+        recovery_done_at = datetime.now(UTC)
 
         outcome = (
             "PASSED"
@@ -536,21 +546,21 @@ class FailureSimulationLab:
             details={"backup": bkp, "restore": restore},
         )
 
-    def _run_queue_failure(self, run_id: str, tag: str) -> Dict[str, Any]:
-        injected_at = datetime.now(timezone.utc)
+    def _run_queue_failure(self, run_id: str, tag: str) -> dict[str, Any]:
+        injected_at = datetime.now(UTC)
         self.c.fault_controller.inject(message_queue_down=True, active_scenario="SCEN-08")
         health = self.c.detector.run_consecutive_probes(self.c.settings.failure_threshold)
-        detected_at = datetime.now(timezone.utc)
+        detected_at = datetime.now(UTC)
 
         tx_ids = []
         for i in range(6):
             tx, _ = self.c.edge.accept_transaction(self._synthetic_tx(i, f"SQS{tag}"))
             tx_ids.append(tx.transaction_id)
 
-        recovery_init_at = datetime.now(timezone.utc)
+        recovery_init_at = datetime.now(UTC)
         sync_res = self.c.sync.sync_pending(batch_size=50, bypass_retry_backoff=True)
         consistency = self.c.integrity.verify_consistency()
-        recovery_done_at = datetime.now(timezone.utc)
+        recovery_done_at = datetime.now(UTC)
 
         lost = max(0, len(tx_ids) - sync_res.synced)
         outcome = "PASSED" if lost == 0 and consistency["consistent"] else "FAILED"
@@ -572,10 +582,10 @@ class FailureSimulationLab:
             details={"health": health["overall_status"], "sync": sync_res.model_dump()},
         )
 
-    def run_all(self) -> List[Dict[str, Any]]:
+    def run_all(self) -> list[dict[str, Any]]:
         return [self.run_scenario(item["scenario_id"]) for item in SCENARIO_CATALOG]
 
-    def list_runs(self, limit: int = 50) -> List[Dict[str, Any]]:
+    def list_runs(self, limit: int = 50) -> list[dict[str, Any]]:
         with self.c.db.standby_session() as st_sess:
             rows = list(
                 st_sess.execute(
@@ -602,3 +612,6 @@ class FailureSimulationLab:
             }
             for r in rows
         ]
+
+
+logger = logging.getLogger(__name__)

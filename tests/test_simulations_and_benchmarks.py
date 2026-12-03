@@ -1,6 +1,7 @@
 """End-to-end tests for all 8 Failure Simulation Scenarios and Benchmark Suite."""
 
 from pathlib import Path
+
 from benchmarks.runner import run_benchmarks
 from simulations.scenarios import SCENARIO_CATALOG, FailureSimulationLab
 

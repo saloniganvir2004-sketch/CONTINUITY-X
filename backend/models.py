@@ -1,8 +1,9 @@
 """SQLAlchemy ORM models and Pydantic schemas for CONTINUITY-X."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any
+
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Boolean, DateTime, Float, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
@@ -11,7 +12,7 @@ from backend.database import CloudBase, EdgeBase
 
 
 def utc_now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class EntityType(str, Enum):
@@ -74,7 +75,7 @@ class EdgeTransaction(EdgeBase):
     accepted_offline: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
-    synced_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class EdgeSyncQueueItem(EdgeBase):
@@ -86,8 +87,8 @@ class EdgeSyncQueueItem(EdgeBase):
     sequence_number: Mapped[int] = mapped_column(Integer, index=True)
     queue_status: Mapped[str] = mapped_column(String(32), default="PENDING", index=True)
     retry_count: Mapped[int] = mapped_column(Integer, default=0)
-    next_retry_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
-    last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    next_retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
@@ -199,7 +200,7 @@ class FailoverEvent(CloudBase):
     trigger_reason: Mapped[str] = mapped_column(Text)
     secondary_verified: Mapped[bool] = mapped_column(Boolean, default=False)
     human_approved: Mapped[bool] = mapped_column(Boolean, default=False)
-    approved_by: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    approved_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
     status: Mapped[str] = mapped_column(String(32))
     duration_ms: Mapped[float] = mapped_column(Float, default=0.0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
@@ -218,7 +219,9 @@ class BackupManifest(CloudBase):
     size_bytes: Mapped[int] = mapped_column(Integer, default=0)
     record_count: Mapped[int] = mapped_column(Integer, default=0)
     verified: Mapped[bool] = mapped_column(Boolean, default=False)
-    last_tx_timestamp: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_tx_timestamp: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
 
@@ -250,9 +253,13 @@ class SimulationRunRecord(CloudBase):
     scenario_id: Mapped[str] = mapped_column(String(32), index=True)
     scenario_name: Mapped[str] = mapped_column(String(128))
     failure_injected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    detected_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
-    recovery_initiated_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
-    recovery_completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    detected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    recovery_initiated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    recovery_completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     mttd_seconds: Mapped[float] = mapped_column(Float, default=0.0)
     rto_seconds: Mapped[float] = mapped_column(Float, default=0.0)
     rpo_seconds: Mapped[float] = mapped_column(Float, default=0.0)
@@ -274,8 +281,8 @@ class SimulationRunRecord(CloudBase):
 class TransactionCreateRequest(BaseModel):
     entity_type: EntityType
     entity_id: str = Field(..., min_length=2, max_length=64)
-    payload: Dict[str, Any]
-    idempotency_key: Optional[str] = Field(default=None, max_length=128)
+    payload: dict[str, Any]
+    idempotency_key: str | None = Field(default=None, max_length=128)
     version: int = Field(default=1, ge=1)
     priority: PriorityLevel = PriorityLevel.NORMAL
     emergency_override: bool = False
@@ -298,27 +305,29 @@ class TransactionResponse(BaseModel):
     status: str
     accepted_offline: bool
     created_at: datetime
-    synced_at: Optional[datetime] = None
+    synced_at: datetime | None = None
 
 
 class FaultInjectionRequest(BaseModel):
-    internet_outage: Optional[bool] = None
-    primary_db_down: Optional[bool] = None
-    cloud_storage_down: Optional[bool] = None
-    primary_api_down: Optional[bool] = None
-    message_queue_down: Optional[bool] = None
-    sync_interrupted: Optional[bool] = None
-    region_unavailable: Optional[bool] = None
-    injected_latency_ms: Optional[float] = Field(default=None, ge=0.0, le=10000.0)
-    interrupt_sync_after_n: Optional[int] = Field(default=None, ge=1)
-    active_scenario: Optional[str] = None
+    internet_outage: bool | None = None
+    primary_db_down: bool | None = None
+    cloud_storage_down: bool | None = None
+    primary_api_down: bool | None = None
+    message_queue_down: bool | None = None
+    sync_interrupted: bool | None = None
+    region_unavailable: bool | None = None
+    injected_latency_ms: float | None = Field(default=None, ge=0.0, le=10000.0)
+    interrupt_sync_after_n: int | None = Field(default=None, ge=1)
+    active_scenario: str | None = None
 
 
 class FailoverRequest(BaseModel):
-    target_mode: str = Field(..., description="DEGRADED_EDGE_AUTONOMOUS | FAILOVER_STANDBY_ACTIVE | PRIMARY_ACTIVE")
+    target_mode: str = Field(
+        ..., description="DEGRADED_EDGE_AUTONOMOUS | FAILOVER_STANDBY_ACTIVE | PRIMARY_ACTIVE"
+    )
     reason: str = Field(..., min_length=3, max_length=500)
     human_approved: bool = False
-    approved_by: Optional[str] = None
+    approved_by: str | None = None
 
 
 class BackupCreateRequest(BaseModel):
@@ -343,4 +352,4 @@ class SyncResult(BaseModel):
     interrupted: bool = False
     message: str
     throughput_tx_per_sec: float = 0.0
-    details: List[Dict[str, Any]] = Field(default_factory=list)
+    details: list[dict[str, Any]] = Field(default_factory=list)

@@ -2,9 +2,9 @@
 
 import json
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from pathlib import Path
-from typing import Any, Dict, List, Optional
+from datetime import UTC, datetime
+from typing import Any
+
 import boto3
 from botocore.exceptions import BotoCoreError, ClientError
 
@@ -47,7 +47,7 @@ class CloudAdapter:
 
         if self.settings.cloud_mode == "aws" and self.settings.s3_backup_bucket and self._s3:
             try:
-                extra: Dict[str, Any] = {"ServerSideEncryption": "aws:kms"}
+                extra: dict[str, Any] = {"ServerSideEncryption": "aws:kms"}
                 if self.settings.kms_key_id:
                     extra["SSEKMSKeyId"] = self.settings.kms_key_id
                 self._s3.put_object(
@@ -93,7 +93,7 @@ class CloudAdapter:
             raise FileNotFoundError(f"Simulated S3 object not found: {key}")
         return target_path.read_bytes()
 
-    def publish_queue_event(self, message_id: str, payload: Dict[str, Any]) -> str:
+    def publish_queue_event(self, message_id: str, payload: dict[str, Any]) -> str:
         """Publish synchronization or recovery event to SQS or local simulated queue."""
         if not self.fault_controller.is_queue_available():
             raise CloudUnavailableError("Message queue (SQS) is unavailable")
@@ -116,7 +116,7 @@ class CloudAdapter:
             json.dumps(
                 {
                     "message_id": message_id,
-                    "published_at": datetime.now(timezone.utc).isoformat(),
+                    "published_at": datetime.now(UTC).isoformat(),
                     "payload": payload,
                 },
                 indent=2,
@@ -141,7 +141,11 @@ class CloudAdapter:
 
     def emit_metric(self, metric_name: str, value: float, unit: str = "Count") -> bool:
         """Emit CloudWatch metric when in AWS mode; returns True if emitted to AWS."""
-        if self.settings.cloud_mode == "aws" and self._cw and self.fault_controller.is_cloud_reachable():
+        if (
+            self.settings.cloud_mode == "aws"
+            and self._cw
+            and self.fault_controller.is_cloud_reachable()
+        ):
             try:
                 self._cw.put_metric_data(
                     Namespace="CONTINUITY-X",
@@ -162,7 +166,7 @@ class CloudAdapter:
                 return False
         return False
 
-    def get_aws_configuration_status(self) -> Dict[str, Any]:
+    def get_aws_configuration_status(self) -> dict[str, Any]:
         """Report honest configuration status without fabricating live AWS resources."""
         return {
             "cloud_mode": self.settings.cloud_mode,
@@ -171,7 +175,9 @@ class CloudAdapter:
             "sqs_queue_configured": bool(self.settings.sqs_queue_url),
             "dynamodb_idempotency_configured": bool(self.settings.dynamodb_idempotency_table),
             "kms_key_configured": bool(self.settings.kms_key_id),
-            "local_simulated_s3_objects": len(list(self.settings.local_cloud_storage_dir.rglob("*")))
+            "local_simulated_s3_objects": len(
+                list(self.settings.local_cloud_storage_dir.rglob("*"))
+            )
             if self.settings.local_cloud_storage_dir.exists()
             else 0,
             "local_simulated_sqs_messages": len(list(self.settings.local_queue_dir.glob("*.json")))

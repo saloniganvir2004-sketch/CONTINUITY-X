@@ -6,12 +6,14 @@ and real measured RTO / RPO evaluation against configurable targets.
 """
 
 import json
+import logging
 import time
 import uuid
 import zlib
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
+
 from sqlalchemy import select
 
 from backend.config import Settings
@@ -44,17 +46,19 @@ class DisasterRecoveryEngine:
         self.fault_controller = fault_controller
         self.cloud_adapter = cloud_adapter
 
-    def _ensure_utc(self, dt: Optional[datetime]) -> Optional[datetime]:
+    def _ensure_utc(self, dt: datetime | None) -> datetime | None:
         if dt is None:
             return None
-        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+        return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
-    def create_backup(self, source_store: str = "edge_and_primary", encrypt: bool = True) -> Dict[str, Any]:
-        backup_id = f"bkp-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:6]}"
-        edge_rows: List[Dict[str, Any]] = []
-        cloud_rows: List[Dict[str, Any]] = []
-        ledger_rows: List[Dict[str, Any]] = []
-        latest_tx_ts: Optional[datetime] = None
+    def create_backup(
+        self, source_store: str = "edge_and_primary", encrypt: bool = True
+    ) -> dict[str, Any]:
+        backup_id = f"bkp-{datetime.now(UTC).strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:6]}"
+        edge_rows: list[dict[str, Any]] = []
+        cloud_rows: list[dict[str, Any]] = []
+        ledger_rows: list[dict[str, Any]] = []
+        latest_tx_ts: datetime | None = None
 
         with self.db.edge_session() as edge_sess:
             txs = list(
@@ -87,7 +91,10 @@ class DisasterRecoveryEngine:
                     }
                 )
 
-        if source_store in ("edge_and_primary", "primary") and self.fault_controller.is_primary_db_available():
+        if (
+            source_store in ("edge_and_primary", "primary")
+            and self.fault_controller.is_primary_db_available()
+        ):
             with self.db.primary_session() as cloud_sess:
                 for rec in cloud_sess.execute(select(CloudRecord)).scalars().all():
                     cloud_rows.append(
@@ -120,7 +127,7 @@ class DisasterRecoveryEngine:
         bundle = {
             "backup_id": backup_id,
             "facility_id": self.settings.facility_id,
-            "created_at": datetime.now(timezone.utc).isoformat(),
+            "created_at": datetime.now(UTC).isoformat(),
             "last_tx_timestamp": latest_tx_ts.isoformat() if latest_tx_ts else None,
             "edge_transactions": edge_rows,
             "cloud_records": cloud_rows,
@@ -177,8 +184,8 @@ class DisasterRecoveryEngine:
                             last_tx_timestamp=latest_tx_ts,
                         )
                     )
-            except Exception:
-                pass
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("Optional operation failed: %s", exc)
 
         return {
             "backup_id": backup_id,
@@ -193,7 +200,7 @@ class DisasterRecoveryEngine:
             "cloud_upload_warning": cloud_upload_error,
         }
 
-    def verify_backup_integrity(self, backup_id: str) -> Dict[str, Any]:
+    def verify_backup_integrity(self, backup_id: str) -> dict[str, Any]:
         with self.db.standby_session() as st_sess:
             manifest = st_sess.execute(
                 select(BackupManifest).where(BackupManifest.backup_id == backup_id)
@@ -203,7 +210,11 @@ class DisasterRecoveryEngine:
 
         path = Path(manifest.file_path)
         if not path.exists():
-            return {"backup_id": backup_id, "verified": False, "reason": "Backup file missing on disk"}
+            return {
+                "backup_id": backup_id,
+                "verified": False,
+                "reason": "Backup file missing on disk",
+            }
 
         data = path.read_bytes()
         actual_sha = sha256_bytes(data)
@@ -221,7 +232,7 @@ class DisasterRecoveryEngine:
                 else data
             )
             bundle = json.loads(zlib.decompress(raw).decode("utf-8"))
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             return {"backup_id": backup_id, "verified": False, "reason": f"Decode failed: {exc}"}
 
         return {
@@ -232,7 +243,7 @@ class DisasterRecoveryEngine:
             "cloud_records": len(bundle.get("cloud_records", [])),
         }
 
-    def restore_backup(self, backup_id: str, verify_only: bool = False) -> Dict[str, Any]:
+    def restore_backup(self, backup_id: str, verify_only: bool = False) -> dict[str, Any]:
         """Restore a verified backup into Standby store and measure actual RTO/RPO."""
         t0 = time.perf_counter()
 
@@ -253,9 +264,7 @@ class DisasterRecoveryEngine:
             raise ValueError("Backup integrity verification failed: checksum mismatch")
 
         raw = (
-            decrypt_bytes(data, self.settings.encryption_passphrase)
-            if manifest.encrypted
-            else data
+            decrypt_bytes(data, self.settings.encryption_passphrase) if manifest.encrypted else data
         )
         bundle = json.loads(zlib.decompress(raw).decode("utf-8"))
 
@@ -264,21 +273,25 @@ class DisasterRecoveryEngine:
         ledger_rows = bundle.get("idempotency_ledger", [])
 
         # If cloud_records was empty (e.g., backup taken during primary DB outage), reconstruct from edge_rows
-        records_to_restore = cloud_rows if cloud_rows else [
-            {
-                "entity_type": tx["entity_type"],
-                "entity_id": tx["entity_id"],
-                "facility_id": tx["facility_id"],
-                "version": tx["version"],
-                "last_transaction_id": tx["transaction_id"],
-                "last_sequence_number": tx["sequence_number"],
-                "payload_json": tx["payload_json"],
-                "payload_checksum": tx["payload_checksum"],
-                "emergency_override": tx["emergency_override"],
-                "record_updated_at": tx["created_at"],
-            }
-            for tx in edge_rows
-        ]
+        records_to_restore = (
+            cloud_rows
+            if cloud_rows
+            else [
+                {
+                    "entity_type": tx["entity_type"],
+                    "entity_id": tx["entity_id"],
+                    "facility_id": tx["facility_id"],
+                    "version": tx["version"],
+                    "last_transaction_id": tx["transaction_id"],
+                    "last_sequence_number": tx["sequence_number"],
+                    "payload_json": tx["payload_json"],
+                    "payload_checksum": tx["payload_checksum"],
+                    "emergency_override": tx["emergency_override"],
+                    "record_updated_at": tx["created_at"],
+                }
+                for tx in edge_rows
+            ]
+        )
 
         restored_count = 0
         checksum_valid_count = 0
@@ -295,7 +308,7 @@ class DisasterRecoveryEngine:
                     updated_dt = (
                         datetime.fromisoformat(rec["record_updated_at"])
                         if rec.get("record_updated_at")
-                        else datetime.now(timezone.utc)
+                        else datetime.now(UTC)
                     )
                     if existing is None:
                         st_sess.add(
@@ -310,7 +323,7 @@ class DisasterRecoveryEngine:
                                 payload_checksum=rec["payload_checksum"],
                                 emergency_override=bool(rec.get("emergency_override", False)),
                                 record_updated_at=updated_dt,
-                                synced_at=datetime.now(timezone.utc),
+                                synced_at=datetime.now(UTC),
                             )
                         )
                     elif rec["version"] >= existing.version:
@@ -320,7 +333,7 @@ class DisasterRecoveryEngine:
                         existing.payload_json = rec["payload_json"]
                         existing.payload_checksum = rec["payload_checksum"]
                         existing.record_updated_at = updated_dt
-                        existing.synced_at = datetime.now(timezone.utc)
+                        existing.synced_at = datetime.now(UTC)
                     restored_count += 1
 
                 for led in ledger_rows:
@@ -352,7 +365,9 @@ class DisasterRecoveryEngine:
         with self.db.edge_session() as edge_sess:
             latest_edge_dt = self._ensure_utc(
                 edge_sess.execute(
-                    select(EdgeTransaction.created_at).order_by(EdgeTransaction.created_at.desc()).limit(1)
+                    select(EdgeTransaction.created_at)
+                    .order_by(EdgeTransaction.created_at.desc())
+                    .limit(1)
                 ).scalar_one_or_none()
             )
         backup_tx_dt = self._ensure_utc(manifest.last_tx_timestamp)
@@ -406,8 +421,8 @@ class DisasterRecoveryEngine:
                             notes=audit.notes,
                         )
                     )
-            except Exception:
-                pass
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("Optional operation failed: %s", exc)
 
         return {
             "recovery_id": recovery_id,
@@ -424,7 +439,7 @@ class DisasterRecoveryEngine:
             "outcome": outcome,
         }
 
-    def list_backups(self, limit: int = 30) -> List[BackupManifest]:
+    def list_backups(self, limit: int = 30) -> list[BackupManifest]:
         with self.db.standby_session() as st_sess:
             return list(
                 st_sess.execute(
@@ -434,7 +449,7 @@ class DisasterRecoveryEngine:
                 .all()
             )
 
-    def list_recovery_audits(self, limit: int = 30) -> List[RecoveryAudit]:
+    def list_recovery_audits(self, limit: int = 30) -> list[RecoveryAudit]:
         with self.db.standby_session() as st_sess:
             return list(
                 st_sess.execute(
@@ -443,3 +458,6 @@ class DisasterRecoveryEngine:
                 .scalars()
                 .all()
             )
+
+
+logger = logging.getLogger(__name__)

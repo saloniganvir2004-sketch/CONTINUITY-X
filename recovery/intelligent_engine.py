@@ -5,8 +5,10 @@ multi-factor scoring and a statistical failure-trend hook designed for future
 ML-assisted failure prediction without superficial or fabricated AI claims.
 """
 
-from dataclasses import dataclass, asdict
-from typing import Any, Dict, List, Optional
+import logging
+from dataclasses import asdict, dataclass
+from typing import Any
+
 from sqlalchemy import func, select
 
 from backend.config import Settings
@@ -28,14 +30,14 @@ class RecoveryEvaluation:
     requires_human_approval: bool
     data_loss_risk: str  # LOW | MEDIUM | HIGH
     recovery_cost_tier: str  # ZERO_LOCAL | LOW | MEDIUM | HIGH
-    available_verified_backup_id: Optional[str]
+    available_verified_backup_id: str | None
     pending_sync_count: int
     retry_exhausted_count: int
-    reasoning: List[str]
+    reasoning: list[str]
     anomaly_trend_score: float  # Deterministic statistical trend score (0.0 - 1.0)
     prediction_method: str
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
@@ -59,7 +61,7 @@ class IntelligentRecoveryEngine:
                     .scalars()
                     .all()
                 )
-        except Exception:
+        except (OSError, RuntimeError, ValueError, TypeError):
             return 0.5
 
         if not snaps:
@@ -73,7 +75,9 @@ class IntelligentRecoveryEngine:
         ) / len(snaps)
         return round(min(1.0, 0.4 * lat_ratio + 0.6 * fail_ratio), 3)
 
-    def evaluate(self, health_report: Dict[str, Any], consistency_report: Optional[Dict[str, Any]] = None) -> RecoveryEvaluation:
+    def evaluate(
+        self, health_report: dict[str, Any], consistency_report: dict[str, Any] | None = None
+    ) -> RecoveryEvaluation:
         components = {c["component"]: c for c in health_report.get("components", [])}
         overall = health_report.get("overall_status", "HEALTHY")
 
@@ -99,7 +103,7 @@ class IntelligentRecoveryEngine:
                 or 0
             )
 
-        verified_backup_id: Optional[str] = None
+        verified_backup_id: str | None = None
         if self.db.ping_primary():
             try:
                 with self.db.primary_session() as cloud_sess:
@@ -111,11 +115,11 @@ class IntelligentRecoveryEngine:
                     ).scalar_one_or_none()
                     if latest_bkp:
                         verified_backup_id = latest_bkp.backup_id
-            except Exception:
-                pass
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("Optional operation failed: %s", exc)
 
         anomaly_score = self._compute_statistical_anomaly_score()
-        reasoning: List[str] = []
+        reasoning: list[str] = []
 
         net = components.get("network_connectivity", {})
         db_comp = components.get("primary_cloud_db", {})
@@ -123,12 +127,16 @@ class IntelligentRecoveryEngine:
         s3_comp = components.get("cloud_storage_s3", {})
         sqs_comp = components.get("message_queue_sqs", {})
 
-        is_consistent = True if consistency_report is None else bool(consistency_report.get("consistent", True))
+        is_consistent = (
+            True if consistency_report is None else bool(consistency_report.get("consistent", True))
+        )
 
         if overall == "HEALTHY":
             reasoning.append("All monitored infrastructure dependencies report HEALTHY.")
             if pending_count > 0:
-                reasoning.append(f"{pending_count} queued edge transactions eligible for immediate sync.")
+                reasoning.append(
+                    f"{pending_count} queued edge transactions eligible for immediate sync."
+                )
                 action = "SYNC_PENDING_QUEUE"
             else:
                 action = "NO_ACTION_REQUIRED"
@@ -172,7 +180,9 @@ class IntelligentRecoveryEngine:
         # Persistent failure paths
         if not net.get("healthy", True):
             reasoning.append("Persistent cloud connectivity or regional outage detected.")
-            reasoning.append("Edge local WAL storage remains operational; autonomous offline mode prevents data loss.")
+            reasoning.append(
+                "Edge local WAL storage remains operational; autonomous offline mode prevents data loss."
+            )
             return RecoveryEvaluation(
                 failure_category="NETWORK_OR_REGION_OUTAGE",
                 service_criticality="CRITICAL",
@@ -232,8 +242,12 @@ class IntelligentRecoveryEngine:
             )
 
         if not api_comp.get("healthy", True):
-            reasoning.append("Primary API service persistently unresponsive while DB/Edge remain intact.")
-            reasoning.append("Route clinical traffic through local Edge API and trigger standby API recovery.")
+            reasoning.append(
+                "Primary API service persistently unresponsive while DB/Edge remain intact."
+            )
+            reasoning.append(
+                "Route clinical traffic through local Edge API and trigger standby API recovery."
+            )
             return RecoveryEvaluation(
                 failure_category="API_SERVICE_FAILURE",
                 service_criticality="HIGH",
@@ -251,7 +265,9 @@ class IntelligentRecoveryEngine:
             )
 
         if not s3_comp.get("healthy", True) or not sqs_comp.get("healthy", True):
-            reasoning.append("Cloud storage or message queue unavailable; local backup vault and SQLite outbox preserve durability.")
+            reasoning.append(
+                "Cloud storage or message queue unavailable; local backup vault and SQLite outbox preserve durability."
+            )
             return RecoveryEvaluation(
                 failure_category="STORAGE_OR_QUEUE_FAILURE",
                 service_criticality="MEDIUM",
@@ -284,3 +300,6 @@ class IntelligentRecoveryEngine:
             anomaly_trend_score=anomaly_score,
             prediction_method="deterministic_rules_with_ema_latency_risk",
         )
+
+
+logger = logging.getLogger(__name__)

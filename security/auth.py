@@ -4,13 +4,12 @@ import json
 import secrets
 import uuid
 from dataclasses import dataclass
-from typing import Dict, Optional
+
 from fastapi import Header, HTTPException, status
 
 from backend.config import Settings
 from backend.database import DatabaseManager
 from backend.models import EdgeEventLog
-
 
 ROLE_PERMISSIONS = {
     "clinician": {"read", "create_transaction"},
@@ -47,8 +46,8 @@ class SecurityService:
 
     def verify_request(
         self,
-        x_api_key: Optional[str] = None,
-        x_role: Optional[str] = None,
+        x_api_key: str | None = None,
+        x_role: str | None = None,
         required_permission: str = "read",
     ) -> AuthPrincipal:
         role = (x_role or "admin").lower()
@@ -60,7 +59,9 @@ class SecurityService:
 
         # In local development, allow requests if no key header is passed unless strict key mismatch
         if x_api_key is not None and not secrets.compare_digest(x_api_key, self.settings.api_key):
-            self.record_audit("AUTH_FAILURE", f"Rejected invalid API key for role={role}", "WARNING")
+            self.record_audit(
+                "AUTH_FAILURE", f"Rejected invalid API key for role={role}", "WARNING"
+            )
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid API key",
@@ -84,7 +85,7 @@ class SecurityService:
         event_type: str,
         message: str,
         severity: str = "INFO",
-        metadata: Optional[Dict[str, object]] = None,
+        metadata: dict[str, object] | None = None,
     ) -> None:
         with self.db.edge_session() as session:
             session.add(
@@ -100,7 +101,7 @@ class SecurityService:
 
 
 def get_auth_headers(
-    x_api_key: Optional[str] = Header(default=None),
-    x_role: Optional[str] = Header(default="admin"),
-) -> Dict[str, Optional[str]]:
+    x_api_key: str | None = Header(default=None),
+    x_role: str | None = Header(default="admin"),
+) -> dict[str, str | None]:
     return {"x_api_key": x_api_key, "x_role": x_role}

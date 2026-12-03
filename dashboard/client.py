@@ -1,9 +1,7 @@
 """Data access client connecting Dashboard to local ContinuityContainer (or live FastAPI if configured)."""
 
 import json
-import os
-from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from backend.config import BASE_DIR
 from backend.container import ContinuityContainer
@@ -14,7 +12,7 @@ from backend.models import (
     TransactionCreateRequest,
 )
 from benchmarks.runner import run_benchmarks
-from simulations.scenarios import SCENARIO_CATALOG, FailureSimulationLab
+from simulations.scenarios import FailureSimulationLab
 
 
 class DashboardBackend:
@@ -24,7 +22,7 @@ class DashboardBackend:
         self.container = ContinuityContainer()
         self.lab = FailureSimulationLab(self.container)
 
-    def get_system_overview(self) -> Dict[str, Any]:
+    def get_system_overview(self) -> dict[str, Any]:
         health = self.container.detector.run_health_check(persist=True)
         consistency = self.container.integrity.verify_consistency()
         decision = self.container.intelligent.evaluate(health, consistency)
@@ -45,12 +43,12 @@ class DashboardBackend:
         self,
         entity_type: str,
         entity_id: str,
-        payload: Dict[str, Any],
+        payload: dict[str, Any],
         priority: str = "normal",
         emergency_override: bool = False,
-        idempotency_key: Optional[str] = None,
+        idempotency_key: str | None = None,
         version: int = 1,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         req = TransactionCreateRequest(
             entity_type=EntityType(entity_type),
             entity_id=entity_id,
@@ -70,7 +68,7 @@ class DashboardBackend:
             "duplicate_suppressed": is_dup,
         }
 
-    def list_transactions(self, limit: int = 100) -> List[Dict[str, Any]]:
+    def list_transactions(self, limit: int = 100) -> list[dict[str, Any]]:
         rows = self.container.edge.list_transactions(limit=limit)
         return [
             {
@@ -90,7 +88,7 @@ class DashboardBackend:
             for r in rows
         ]
 
-    def list_edge_events(self, limit: int = 60) -> List[Dict[str, Any]]:
+    def list_edge_events(self, limit: int = 60) -> list[dict[str, Any]]:
         logs = self.container.edge.list_event_logs(limit=limit)
         return [
             {
@@ -104,10 +102,10 @@ class DashboardBackend:
             for l in logs
         ]
 
-    def run_sync(self) -> Dict[str, Any]:
+    def run_sync(self) -> dict[str, Any]:
         return self.container.sync.sync_pending(bypass_retry_backoff=True).model_dump()
 
-    def list_conflicts(self) -> List[Dict[str, Any]]:
+    def list_conflicts(self) -> list[dict[str, Any]]:
         return [
             {
                 "conflict_id": c.conflict_id,
@@ -122,7 +120,7 @@ class DashboardBackend:
             for c in self.container.sync.list_conflicts()
         ]
 
-    def list_checkpoints(self) -> List[Dict[str, Any]]:
+    def list_checkpoints(self) -> list[dict[str, Any]]:
         return [
             {
                 "checkpoint_id": cp.checkpoint_id,
@@ -137,16 +135,18 @@ class DashboardBackend:
             for cp in self.container.sync.list_checkpoints()
         ]
 
-    def inject_faults(self, **kwargs) -> Dict[str, Any]:
+    def inject_faults(self, **kwargs) -> dict[str, Any]:
         return self.container.fault_controller.inject(**kwargs).to_dict()
 
-    def reset_faults(self) -> Dict[str, Any]:
+    def reset_faults(self) -> dict[str, Any]:
         return self.container.fault_controller.reset_all().to_dict()
 
-    def run_probes(self, count: int = 1) -> Dict[str, Any]:
+    def run_probes(self, count: int = 1) -> dict[str, Any]:
         return self.container.detector.run_consecutive_probes(count)
 
-    def failover_transition(self, target_mode: str, reason: str, approved: bool, approver: str) -> Dict[str, Any]:
+    def failover_transition(
+        self, target_mode: str, reason: str, approved: bool, approver: str
+    ) -> dict[str, Any]:
         health = self.container.detector.run_health_check(persist=True)
         return self.container.failover.execute_transition(
             FailoverRequest(
@@ -158,7 +158,7 @@ class DashboardBackend:
             health,
         )
 
-    def list_failover_history(self) -> List[Dict[str, Any]]:
+    def list_failover_history(self) -> list[dict[str, Any]]:
         return [
             {
                 "event_id": f.event_id,
@@ -175,10 +175,10 @@ class DashboardBackend:
             for f in self.container.failover.list_history()
         ]
 
-    def create_backup(self, encrypt: bool = True) -> Dict[str, Any]:
+    def create_backup(self, encrypt: bool = True) -> dict[str, Any]:
         return self.container.dr.create_backup(encrypt=encrypt)
 
-    def list_backups(self) -> List[Dict[str, Any]]:
+    def list_backups(self) -> list[dict[str, Any]]:
         return [
             {
                 "backup_id": b.backup_id,
@@ -193,13 +193,13 @@ class DashboardBackend:
             for b in self.container.dr.list_backups()
         ]
 
-    def verify_backup(self, backup_id: str) -> Dict[str, Any]:
+    def verify_backup(self, backup_id: str) -> dict[str, Any]:
         return self.container.dr.verify_backup_integrity(backup_id)
 
-    def restore_backup(self, backup_id: str, verify_only: bool = False) -> Dict[str, Any]:
+    def restore_backup(self, backup_id: str, verify_only: bool = False) -> dict[str, Any]:
         return self.container.dr.restore_backup(backup_id, verify_only=verify_only)
 
-    def list_recovery_audits(self) -> List[Dict[str, Any]]:
+    def list_recovery_audits(self) -> list[dict[str, Any]]:
         return [
             {
                 "recovery_id": a.recovery_id,
@@ -217,10 +217,10 @@ class DashboardBackend:
             for a in self.container.dr.list_recovery_audits()
         ]
 
-    def scan_terraform(self) -> Dict[str, Any]:
+    def scan_terraform(self) -> dict[str, Any]:
         return self.container.tf_scanner.scan()
 
-    def list_terraform_files(self) -> List[Dict[str, Any]]:
+    def list_terraform_files(self) -> list[dict[str, Any]]:
         tf_dir = BASE_DIR / "terraform"
         files = []
         for path in sorted(tf_dir.rglob("*.tf")):
@@ -234,19 +234,19 @@ class DashboardBackend:
             )
         return files
 
-    def run_simulation(self, scenario_id: str) -> Dict[str, Any]:
+    def run_simulation(self, scenario_id: str) -> dict[str, Any]:
         return self.lab.run_scenario(scenario_id)
 
-    def run_all_simulations(self) -> List[Dict[str, Any]]:
+    def run_all_simulations(self) -> list[dict[str, Any]]:
         return self.lab.run_all()
 
-    def list_simulations(self) -> List[Dict[str, Any]]:
+    def list_simulations(self) -> list[dict[str, Any]]:
         return self.lab.list_runs()
 
-    def run_benchmark_suite(self) -> Dict[str, Any]:
+    def run_benchmark_suite(self) -> dict[str, Any]:
         return run_benchmarks()
 
-    def load_latest_benchmark(self) -> Optional[Dict[str, Any]]:
+    def load_latest_benchmark(self) -> dict[str, Any] | None:
         p = BASE_DIR / "benchmarks" / "latest_benchmark.json"
         if p.exists():
             return json.loads(p.read_text(encoding="utf-8"))

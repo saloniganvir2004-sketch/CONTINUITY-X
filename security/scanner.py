@@ -4,9 +4,9 @@ import json
 import re
 import shutil
 import subprocess
-from dataclasses import dataclass, asdict
+from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
 
 @dataclass
@@ -24,10 +24,10 @@ class TerraformSecurityScanner:
     def __init__(self, terraform_dir: Path) -> None:
         self.terraform_dir = terraform_dir
 
-    def scan(self) -> Dict[str, Any]:
+    def scan(self) -> dict[str, Any]:
         tf_files = sorted(self.terraform_dir.rglob("*.tf"))
-        findings: List[SecurityFinding] = []
-        full_corpus: Dict[str, str] = {}
+        findings: list[SecurityFinding] = []
+        full_corpus: dict[str, str] = {}
 
         for tf_file in tf_files:
             rel = str(tf_file.relative_to(self.terraform_dir))
@@ -117,7 +117,7 @@ class TerraformSecurityScanner:
         passed = sum(1 for f in findings if f.status == "PASS")
         failed = sum(1 for f in findings if f.status == "FAIL")
 
-        checkov_info: Dict[str, Any] = {"installed": False, "executed": False}
+        checkov_info: dict[str, Any] = {"installed": False, "executed": False}
         checkov_bin = shutil.which("checkov")
         if checkov_bin and tf_files:
             checkov_info["installed"] = True
@@ -125,6 +125,7 @@ class TerraformSecurityScanner:
                 proc = subprocess.run(
                     [checkov_bin, "-d", str(self.terraform_dir), "-o", "json", "--quiet"],
                     capture_output=True,
+                    check=False,
                     text=True,
                     timeout=60,
                 )
@@ -134,7 +135,7 @@ class TerraformSecurityScanner:
                     parsed = json.loads(proc.stdout)
                     summary = parsed.get("summary", {}) if isinstance(parsed, dict) else {}
                     checkov_info["summary"] = summary
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001
                 checkov_info["error"] = str(exc)
 
         return {

@@ -1,8 +1,8 @@
 """CONTINUITY-X Enterprise Operational Continuity Dashboard (12 Modules)."""
 
-import json
 import sys
 from pathlib import Path
+
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
@@ -12,6 +12,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+from backend.models import EntityType, PriorityLevel
 from dashboard.client import DashboardBackend
 from dashboard.styles import CUSTOM_CSS
 from simulations.scenarios import SCENARIO_CATALOG
@@ -58,9 +59,7 @@ with st.sidebar:
     st.markdown(f"**Facility:** `{overview_sidebar['facility_id']}`")
     st.markdown(f"**Failover State:** `{overview_sidebar['failover_state']}`")
     st.markdown(f"**Edge Mode:** `{mode_label}`")
-    st.markdown(
-        f"**Cloud Mode:** `{overview_sidebar['aws_configuration']['cloud_mode']}`"
-    )
+    st.markdown(f"**Cloud Mode:** `{overview_sidebar['aws_configuration']['cloud_mode']}`")
     if st.button("🔄 Refresh Telemetry", use_container_width=True):
         st.rerun()
 
@@ -77,7 +76,7 @@ st.markdown(
     f"""
 <div class="cx-header">
   <div class="cx-title">CONTINUITY-X — {selected_page}</div>
-  <div class="cx-subtitle">{overview['facility_name']} ({overview['facility_id']}) · Real Local Persistence & Reproducible Fault Engineering</div>
+  <div class="cx-subtitle">{overview["facility_name"]} ({overview["facility_id"]}) · Real Local Persistence & Reproducible Fault Engineering</div>
 </div>
 """,
     unsafe_allow_html=True,
@@ -86,8 +85,8 @@ st.markdown(
 if aws_cfg["cloud_mode"] == "local_emulated":
     st.markdown(
         '<div class="cx-banner-local">ℹ️ <strong>Local-First Emulated Cloud Plane:</strong> '
-        'Operating against persistent SQLite WAL stores, local encrypted backup vault, and simulated S3/SQS directories. '
-        'AWS Terraform templates are validated locally; no live AWS resources are claimed or billed.</div>',
+        "Operating against persistent SQLite WAL stores, local encrypted backup vault, and simulated S3/SQS directories. "
+        "AWS Terraform templates are validated locally; no live AWS resources are claimed or billed.</div>",
         unsafe_allow_html=True,
     )
 
@@ -121,7 +120,9 @@ if selected_page == PAGES[0]:
             {"synthetic": True, "patient_alias": f"DEMO-{idx:04d}", "triage": "urgent"},
             priority="high",
         )
-        st.success(f"Accepted {res['transaction_id']} ({'OFFLINE' if res['accepted_offline'] else 'ONLINE'})")
+        st.success(
+            f"Accepted {res['transaction_id']} ({'OFFLINE' if res['accepted_offline'] else 'ONLINE'})"
+        )
         st.rerun()
 
     if ac2.button("🔁 Synchronize Pending Queue", use_container_width=True):
@@ -173,9 +174,30 @@ elif selected_page == PAGES[1]:
     if history:
         hdf = pd.DataFrame(history)
         fig = go.Figure()
-        fig.add_trace(go.Scatter(x=hdf["recorded_at"], y=hdf["api_latency_ms"], name="API Latency (ms)", line=dict(color="#38BDF8")))
-        fig.add_trace(go.Bar(x=hdf["recorded_at"], y=hdf["queue_depth"], name="Queue Depth", marker_color="#F59E0B", opacity=0.5))
-        fig.update_layout(template="plotly_dark", paper_bgcolor="#0F172A", plot_bgcolor="#0F172A", height=360, title="Live Telemetry Timeline")
+        fig.add_trace(
+            go.Scatter(
+                x=hdf["recorded_at"],
+                y=hdf["api_latency_ms"],
+                name="API Latency (ms)",
+                line={"color": "#38BDF8"},
+            )
+        )
+        fig.add_trace(
+            go.Bar(
+                x=hdf["recorded_at"],
+                y=hdf["queue_depth"],
+                name="Queue Depth",
+                marker_color="#F59E0B",
+                opacity=0.5,
+            )
+        )
+        fig.update_layout(
+            template="plotly_dark",
+            paper_bgcolor="#0F172A",
+            plot_bgcolor="#0F172A",
+            height=360,
+            title="Live Telemetry Timeline",
+        )
         st.plotly_chart(fig, use_container_width=True)
     else:
         st.info("No historical snapshots yet.")
@@ -215,7 +237,9 @@ elif selected_page == PAGES[2]:
                 idempotency_key=idem,
                 version=int(version),
             )
-            st.success(f"Stored locally: `{res['transaction_id']}` (seq={res['sequence_number']}, offline={res['accepted_offline']})")
+            st.success(
+                f"Stored locally: `{res['transaction_id']}` (seq={res['sequence_number']}, offline={res['accepted_offline']})"
+            )
             st.rerun()
 
     st.markdown("#### Edge Transaction Ledger")
@@ -266,12 +290,16 @@ elif selected_page == PAGES[4]:
     st.markdown("#### Probe Sensitivity & Transient-vs-Persistent Detection")
     pc1, pc2 = st.columns([1, 2])
     with pc1:
-        st.write(f"Failure Threshold: **{backend.container.settings.failure_threshold}** consecutive probes")
+        st.write(
+            f"Failure Threshold: **{backend.container.settings.failure_threshold}** consecutive probes"
+        )
         st.write(f"Latency Threshold: **{backend.container.settings.latency_threshold_ms} ms**")
         probes_n = st.slider("Consecutive Health Probes to Execute", 1, 5, 3)
         if st.button("🩺 Execute Health Probes", use_container_width=True):
             res = backend.run_probes(probes_n)
-            st.success(f"Probe complete: {res['overall_status']} (persistent={res['persistent_failures']})")
+            st.success(
+                f"Probe complete: {res['overall_status']} (persistent={res['persistent_failures']})"
+            )
             st.rerun()
     with pc2:
         st.markdown("#### Live Fault Injection Controls (For Testing Detection)")
@@ -282,7 +310,12 @@ elif selected_page == PAGES[4]:
         f4, f5, f6 = st.columns(3)
         s3_fault = f4.checkbox("Cloud Storage (S3) Down", value=faults["cloud_storage_down"])
         sqs_fault = f5.checkbox("Message Queue (SQS) Down", value=faults["message_queue_down"])
-        lat_val = f6.number_input("Injected Latency (ms)", min_value=0.0, max_value=3000.0, value=float(faults["injected_latency_ms"]))
+        lat_val = f6.number_input(
+            "Injected Latency (ms)",
+            min_value=0.0,
+            max_value=3000.0,
+            value=float(faults["injected_latency_ms"]),
+        )
         if st.button("Apply Fault State"):
             backend.inject_faults(
                 internet_outage=net_fault,
@@ -312,15 +345,21 @@ elif selected_page == PAGES[5]:
             "Target Mode",
             ["DEGRADED_EDGE_AUTONOMOUS", "FAILOVER_STANDBY_ACTIVE", "PRIMARY_ACTIVE"],
         )
-        reason = st.text_input("Operational Reason", value="Scheduled resilience test or persistent primary outage")
-        approved = st.checkbox("Human Operator Approval Confirmed (Mandatory for Standby Promotion)")
+        reason = st.text_input(
+            "Operational Reason", value="Scheduled resilience test or persistent primary outage"
+        )
+        approved = st.checkbox(
+            "Human Operator Approval Confirmed (Mandatory for Standby Promotion)"
+        )
         approver = st.text_input("Approving Engineer", value="sre-oncall")
         if st.form_submit_button("Execute Verified Transition"):
             try:
                 res = backend.failover_transition(target, reason, approved, approver)
-                st.success(f"Transitioned {res['from_state']} -> {res['to_state']} in {res['duration_ms']} ms")
+                st.success(
+                    f"Transitioned {res['from_state']} -> {res['to_state']} in {res['duration_ms']} ms"
+                )
                 st.rerun()
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001
                 st.error(f"Failover Blocked: {exc}")
 
     st.markdown("#### Failover Event History")
@@ -420,7 +459,9 @@ elif selected_page == PAGES[10]:
     if sc_col1.button("🚀 Run Selected Scenario", use_container_width=True):
         with st.spinner(f"Executing {scen_id}..."):
             out = backend.run_simulation(scen_id)
-        st.success(f"{out['scenario_id']} outcome: {out['outcome']} (RTO={out['rto_seconds']}s, Lost={out['lost_transactions']})")
+        st.success(
+            f"{out['scenario_id']} outcome: {out['outcome']} (RTO={out['rto_seconds']}s, Lost={out['lost_transactions']})"
+        )
         st.json(out)
 
     if sc_col2.button("⚡ Run Full 8-Scenario Lab Suite", use_container_width=True):
@@ -485,4 +526,6 @@ elif selected_page == PAGES[11]:
             hide_index=True,
         )
     else:
-        st.info("No benchmark report found yet. Click the button above to generate real measurements.")
+        st.info(
+            "No benchmark report found yet. Click the button above to generate real measurements."
+        )

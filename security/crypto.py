@@ -2,10 +2,10 @@
 
 import base64
 import hashlib
+
 from cryptography.fernet import Fernet, InvalidToken
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
-
 
 _FIXED_APP_SALT = b"continuity-x-backup-kdf-salt-v1"
 

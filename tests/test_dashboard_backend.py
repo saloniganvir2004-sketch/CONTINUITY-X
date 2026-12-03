@@ -1,10 +1,8 @@
 """Integration tests for DashboardBackend and Simulation/Benchmark API endpoints."""
 
 from pathlib import Path
+
 from dashboard.client import DashboardBackend
-from backend.config import Settings
-from backend.container import ContinuityContainer
-from simulations.scenarios import FailureSimulationLab
 
 
 def test_dashboard_backend_end_to_end(tmp_path: Path, monkeypatch):

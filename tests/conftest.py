@@ -1,6 +1,7 @@
 """Shared pytest fixtures for CONTINUITY-X isolated local tests."""
 
 from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 

@@ -3,7 +3,13 @@
 import pytest
 from sqlalchemy import func, select
 
-from backend.models import CloudRecord, EntityType, PriorityLevel, TransactionCreateRequest, TransactionStatus
+from backend.models import (
+    CloudRecord,
+    EntityType,
+    PriorityLevel,
+    TransactionCreateRequest,
+    TransactionStatus,
+)
 from edge.engine import IdempotencyPayloadMismatchError
 
 

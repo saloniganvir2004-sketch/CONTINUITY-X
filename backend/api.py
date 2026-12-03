@@ -2,8 +2,10 @@
 
 import asyncio
 import json
+import logging
 from contextlib import asynccontextmanager, suppress
-from typing import Any, Dict, List, Optional
+from typing import Any
+
 from fastapi import Depends, FastAPI, HTTPException, Query, status
 
 from backend.container import ContinuityContainer
@@ -15,15 +17,15 @@ from backend.models import (
     TransactionCreateRequest,
     TransactionResponse,
 )
+from benchmarks.runner import run_benchmarks
 from edge.engine import IdempotencyPayloadMismatchError
 from recovery.failover import FailoverBlockedError
 from security.auth import get_auth_headers
 from simulations.scenarios import SCENARIO_CATALOG, FailureSimulationLab
-from benchmarks.runner import run_benchmarks
 
 
 def create_app(
-    container: Optional[ContinuityContainer] = None,
+    container: ContinuityContainer | None = None,
     enable_background_loops: bool = True,
 ) -> FastAPI:
     """Create configured FastAPI instance."""
@@ -34,8 +36,8 @@ def create_app(
             try:
                 app_container.detector.run_health_check(persist=True)
                 app_container.sync.sync_pending()
-            except Exception:
-                pass
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("Optional operation failed: %s", exc)
             await asyncio.sleep(app_container.settings.sync_interval_seconds)
 
     @asynccontextmanager
@@ -65,7 +67,7 @@ def create_app(
     app.state.container = app_container
 
     def require_perm(permission: str):
-        def _dep(headers: Dict[str, Optional[str]] = Depends(get_auth_headers)):
+        def _dep(headers: dict[str, str | None] = Depends(get_auth_headers)):
             return app_container.security.verify_request(
                 x_api_key=headers["x_api_key"],
                 x_role=headers["x_role"],
@@ -75,7 +77,7 @@ def create_app(
         return _dep
 
     @app.get("/health")
-    def health_check() -> Dict[str, Any]:
+    def health_check() -> dict[str, Any]:
         health = app_container.detector.run_health_check(persist=False)
         return {
             "service": "CONTINUITY-X",
@@ -85,7 +87,7 @@ def create_app(
         }
 
     @app.get("/api/v1/status")
-    def system_status(_=Depends(require_perm("read"))) -> Dict[str, Any]:
+    def system_status(_=Depends(require_perm("read"))) -> dict[str, Any]:
         health = app_container.detector.run_health_check(persist=True)
         consistency = app_container.integrity.verify_consistency()
         decision = app_container.intelligent.evaluate(health, consistency)
@@ -103,11 +105,13 @@ def create_app(
         }
 
     # --- MODULE A: Edge Continuity & Transactions ---
-    @app.post("/api/v1/transactions", response_model=Dict[str, Any], status_code=status.HTTP_201_CREATED)
+    @app.post(
+        "/api/v1/transactions", response_model=dict[str, Any], status_code=status.HTTP_201_CREATED
+    )
     def submit_transaction(
         req: TransactionCreateRequest,
         _=Depends(require_perm("create_transaction")),
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         try:
             tx, is_duplicate = app_container.edge.accept_transaction(req)
         except IdempotencyPayloadMismatchError as exc:
@@ -122,9 +126,9 @@ def create_app(
     @app.get("/api/v1/transactions")
     def list_transactions(
         limit: int = Query(default=100, ge=1, le=500),
-        tx_status: Optional[str] = Query(default=None),
+        tx_status: str | None = Query(default=None),
         _=Depends(require_perm("read")),
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         rows = app_container.edge.list_transactions(limit=limit, status=tx_status)
         out = []
         for r in rows:
@@ -137,7 +141,7 @@ def create_app(
     def list_edge_events(
         limit: int = Query(default=100, ge=1, le=500),
         _=Depends(require_perm("read")),
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         logs = app_container.edge.list_event_logs(limit=limit)
         return [
             {
@@ -155,10 +159,10 @@ def create_app(
     # --- MODULE B & F: Synchronization & Transaction Integrity ---
     @app.post("/api/v1/sync/run")
     def run_sync(
-        batch_size: Optional[int] = Query(default=None, ge=1, le=500),
+        batch_size: int | None = Query(default=None, ge=1, le=500),
         bypass_backoff: bool = Query(default=True),
         _=Depends(require_perm("sync")),
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         res = app_container.sync.sync_pending(
             batch_size=batch_size, bypass_retry_backoff=bypass_backoff
         )
@@ -168,14 +172,14 @@ def create_app(
     def replay_check(
         transaction_id: str,
         _=Depends(require_perm("sync")),
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         try:
             return app_container.sync.replay_duplicate_check(transaction_id)
         except ValueError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @app.get("/api/v1/sync/conflicts")
-    def list_conflicts(_=Depends(require_perm("read"))) -> List[Dict[str, Any]]:
+    def list_conflicts(_=Depends(require_perm("read"))) -> list[dict[str, Any]]:
         rows = app_container.sync.list_conflicts()
         return [
             {
@@ -195,7 +199,7 @@ def create_app(
         ]
 
     @app.get("/api/v1/sync/checkpoints")
-    def list_checkpoints(_=Depends(require_perm("read"))) -> List[Dict[str, Any]]:
+    def list_checkpoints(_=Depends(require_perm("read"))) -> list[dict[str, Any]]:
         rows = app_container.sync.list_checkpoints()
         return [
             {
@@ -212,7 +216,7 @@ def create_app(
         ]
 
     @app.get("/api/v1/integrity/verify")
-    def verify_integrity(_=Depends(require_perm("read"))) -> Dict[str, Any]:
+    def verify_integrity(_=Depends(require_perm("read"))) -> dict[str, Any]:
         return app_container.integrity.verify_consistency()
 
     # --- MODULE C & H: Failure Detection & Observability ---
@@ -220,19 +224,19 @@ def create_app(
     def probe_health(
         probes: int = Query(default=1, ge=1, le=10),
         _=Depends(require_perm("read")),
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         return app_container.detector.run_consecutive_probes(probes)
 
     @app.get("/api/v1/observability/history")
     def observability_history(
         limit: int = Query(default=50, ge=1, le=200),
         _=Depends(require_perm("read")),
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         return app_container.observability.get_health_history(limit=limit)
 
     # --- MODULE D & Section 5: Failover & Intelligent Recovery ---
     @app.get("/api/v1/recovery/evaluate")
-    def evaluate_recovery(_=Depends(require_perm("read"))) -> Dict[str, Any]:
+    def evaluate_recovery(_=Depends(require_perm("read"))) -> dict[str, Any]:
         health = app_container.detector.run_health_check(persist=False)
         consistency = app_container.integrity.verify_consistency()
         return app_container.intelligent.evaluate(health, consistency).to_dict()
@@ -241,7 +245,7 @@ def create_app(
     def execute_failover(
         req: FailoverRequest,
         _=Depends(require_perm("failover")),
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         health = app_container.detector.run_health_check(persist=True)
         try:
             return app_container.failover.execute_transition(req, health)
@@ -249,7 +253,7 @@ def create_app(
             raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @app.get("/api/v1/failover/history")
-    def failover_history(_=Depends(require_perm("read"))) -> List[Dict[str, Any]]:
+    def failover_history(_=Depends(require_perm("read"))) -> list[dict[str, Any]]:
         rows = app_container.failover.list_history()
         return [
             {
@@ -273,11 +277,11 @@ def create_app(
     def create_backup(
         req: BackupCreateRequest,
         _=Depends(require_perm("backup")),
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         return app_container.dr.create_backup(source_store=req.source_store, encrypt=req.encrypt)
 
     @app.get("/api/v1/dr/backups")
-    def list_backups(_=Depends(require_perm("read"))) -> List[Dict[str, Any]]:
+    def list_backups(_=Depends(require_perm("read"))) -> list[dict[str, Any]]:
         rows = app_container.dr.list_backups()
         return [
             {
@@ -298,7 +302,7 @@ def create_app(
     def verify_backup(
         backup_id: str,
         _=Depends(require_perm("verify_backup")),
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         try:
             return app_container.dr.verify_backup_integrity(backup_id)
         except FileNotFoundError as exc:
@@ -308,14 +312,14 @@ def create_app(
     def restore_backup(
         req: RestoreRequest,
         _=Depends(require_perm("restore")),
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         try:
             return app_container.dr.restore_backup(req.backup_id, verify_only=req.verify_only)
         except (FileNotFoundError, ValueError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.get("/api/v1/dr/audits")
-    def list_dr_audits(_=Depends(require_perm("read"))) -> List[Dict[str, Any]]:
+    def list_dr_audits(_=Depends(require_perm("read"))) -> list[dict[str, Any]]:
         rows = app_container.dr.list_recovery_audits()
         return [
             {
@@ -338,7 +342,7 @@ def create_app(
 
     # --- MODULE I: Security Scanning ---
     @app.get("/api/v1/security/terraform-scan")
-    def scan_terraform(_=Depends(require_perm("security_scan"))) -> Dict[str, Any]:
+    def scan_terraform(_=Depends(require_perm("security_scan"))) -> dict[str, Any]:
         return app_container.tf_scanner.scan()
 
     # --- Fault Injection Control ---
@@ -346,28 +350,28 @@ def create_app(
     def inject_fault(
         req: FaultInjectionRequest,
         _=Depends(require_perm("fault_inject")),
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         state = app_container.fault_controller.inject(**req.model_dump(exclude_none=True))
         return state.to_dict()
 
     @app.post("/api/v1/faults/reset")
-    def reset_faults(_=Depends(require_perm("fault_inject"))) -> Dict[str, Any]:
+    def reset_faults(_=Depends(require_perm("fault_inject"))) -> dict[str, Any]:
         return app_container.fault_controller.reset_all().to_dict()
 
     @app.get("/api/v1/faults/state")
-    def get_faults(_=Depends(require_perm("read"))) -> Dict[str, Any]:
+    def get_faults(_=Depends(require_perm("read"))) -> dict[str, Any]:
         return app_container.fault_controller.get_state().to_dict()
 
     # --- Failure Simulation Laboratory & Benchmarks ---
     @app.get("/api/v1/simulations/catalog")
-    def simulation_catalog(_=Depends(require_perm("read"))) -> List[Dict[str, str]]:
+    def simulation_catalog(_=Depends(require_perm("read"))) -> list[dict[str, str]]:
         return SCENARIO_CATALOG
 
     @app.post("/api/v1/simulations/run/{scenario_id}")
     def run_simulation(
         scenario_id: str,
         _=Depends(require_perm("fault_inject")),
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         lab = FailureSimulationLab(app_container)
         try:
             return lab.run_scenario(scenario_id)
@@ -375,7 +379,7 @@ def create_app(
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @app.post("/api/v1/simulations/run-all")
-    def run_all_simulations(_=Depends(require_perm("fault_inject"))) -> List[Dict[str, Any]]:
+    def run_all_simulations(_=Depends(require_perm("fault_inject"))) -> list[dict[str, Any]]:
         lab = FailureSimulationLab(app_container)
         return lab.run_all()
 
@@ -383,12 +387,15 @@ def create_app(
     def simulation_history(
         limit: int = Query(default=50, ge=1, le=200),
         _=Depends(require_perm("read")),
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         lab = FailureSimulationLab(app_container)
         return lab.list_runs(limit=limit)
 
     @app.post("/api/v1/benchmarks/run")
-    def trigger_benchmarks(_=Depends(require_perm("fault_inject"))) -> Dict[str, Any]:
+    def trigger_benchmarks(_=Depends(require_perm("fault_inject"))) -> dict[str, Any]:
         return run_benchmarks()
 
     return app
+
+
+logger = logging.getLogger(__name__)

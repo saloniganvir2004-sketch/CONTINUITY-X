@@ -1,7 +1,8 @@
 """SQLAlchemy database engine and session management for Edge, Primary Cloud, and Standby stores."""
 
+from collections.abc import Generator
 from contextlib import contextmanager
-from typing import Generator
+
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
@@ -74,7 +75,7 @@ class DatabaseManager:
         try:
             yield session
             session.commit()
-        except Exception:
+        except (OSError, RuntimeError, ValueError, TypeError):
             session.rollback()
             raise
         finally:
@@ -86,7 +87,7 @@ class DatabaseManager:
         try:
             yield session
             session.commit()
-        except Exception:
+        except (OSError, RuntimeError, ValueError, TypeError):
             session.rollback()
             raise
         finally:
@@ -98,7 +99,7 @@ class DatabaseManager:
         try:
             yield session
             session.commit()
-        except Exception:
+        except (OSError, RuntimeError, ValueError, TypeError):
             session.rollback()
             raise
         finally:
@@ -109,7 +110,7 @@ class DatabaseManager:
             with self.edge_engine.connect() as conn:
                 conn.execute(text("SELECT 1"))
             return True
-        except Exception:
+        except (OSError, RuntimeError, ValueError, TypeError):
             return False
 
     def ping_primary(self) -> bool:
@@ -117,7 +118,7 @@ class DatabaseManager:
             with self.primary_engine.connect() as conn:
                 conn.execute(text("SELECT 1"))
             return True
-        except Exception:
+        except (OSError, RuntimeError, ValueError, TypeError):
             return False
 
     def ping_standby(self) -> bool:
@@ -125,7 +126,7 @@ class DatabaseManager:
             with self.standby_engine.connect() as conn:
                 conn.execute(text("SELECT 1"))
             return True
-        except Exception:
+        except (OSError, RuntimeError, ValueError, TypeError):
             return False
 
     def dispose(self) -> None:

@@ -1,7 +1,8 @@
 """Module H: Cloud & Local Observability Service."""
 
 import json
-from typing import Any, Dict, List
+from typing import Any
+
 from sqlalchemy import func, select
 
 from backend.config import Settings
@@ -32,7 +33,7 @@ class ObservabilityService:
         self.db = db
         self.cloud_adapter = cloud_adapter
 
-    def get_metrics_summary(self) -> Dict[str, Any]:
+    def get_metrics_summary(self) -> dict[str, Any]:
         with self.db.edge_session() as edge_sess:
             total_tx = int(edge_sess.execute(select(func.count(EdgeTransaction.id))).scalar() or 0)
             failed_tx = int(
@@ -118,7 +119,7 @@ class ObservabilityService:
             "snapshot_count": len(snapshots),
         }
 
-    def get_health_history(self, limit: int = 50) -> List[Dict[str, Any]]:
+    def get_health_history(self, limit: int = 50) -> list[dict[str, Any]]:
         with self.db.primary_session() as cloud_sess:
             rows = list(
                 cloud_sess.execute(

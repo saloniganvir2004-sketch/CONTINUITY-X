@@ -3,9 +3,9 @@
 import json
 import tempfile
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
 from backend.config import BASE_DIR, Settings
 from backend.container import ContinuityContainer
@@ -13,7 +13,7 @@ from backend.models import EntityType, TransactionCreateRequest
 from simulations.scenarios import FailureSimulationLab
 
 
-def run_benchmarks(output_json: Path | None = None) -> Dict[str, Any]:
+def run_benchmarks(output_json: Path | None = None) -> dict[str, Any]:
     """Execute baseline throughput benchmark + all 8 failure simulations in an isolated sandbox."""
     with tempfile.TemporaryDirectory(prefix="cx_bench_") as tmp:
         tmp_dir = Path(tmp)
@@ -52,7 +52,7 @@ def run_benchmarks(output_json: Path | None = None) -> Dict[str, Any]:
 
             # 2. Failure Simulation Suite (SCEN-01 .. SCEN-08)
             lab = FailureSimulationLab(container)
-            scenario_results: List[Dict[str, Any]] = lab.run_all()
+            scenario_results: list[dict[str, Any]] = lab.run_all()
             container.detector.run_health_check(persist=True)
 
             passed_runs = sum(1 for r in scenario_results if r["outcome"] == "PASSED")
@@ -78,7 +78,7 @@ def run_benchmarks(output_json: Path | None = None) -> Dict[str, Any]:
             obs = container.observability.get_metrics_summary()
 
             report = {
-                "generated_at": datetime.now(timezone.utc).isoformat(),
+                "generated_at": datetime.now(UTC).isoformat(),
                 "platform": "Apple Silicon / macOS Python 3.12 local execution",
                 "baseline": {
                     "transactions_submitted": baseline_count,

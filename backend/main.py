@@ -1,6 +1,7 @@
 """Entrypoint for running the CONTINUITY-X FastAPI application with Uvicorn."""
 
 import uvicorn
+
 from backend.api import create_app
 from backend.config import get_settings
 

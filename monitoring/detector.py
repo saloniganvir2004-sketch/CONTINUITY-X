@@ -6,12 +6,14 @@ Distinguishes transient glitches from persistent outages using consecutive failu
 """
 
 import json
+import logging
 import shutil
 import time
-from dataclasses import dataclass, asdict
-from datetime import datetime, timezone
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, ClassVar
+
 from sqlalchemy import func, select
 
 from backend.config import Settings
@@ -39,7 +41,7 @@ class ComponentProbe:
 class FailureDetectionEngine:
     """Configurable health probe & transient-vs-persistent failure classifier."""
 
-    COMPONENTS = [
+    COMPONENTS: ClassVar[list[str]] = [
         "edge_local_db",
         "network_connectivity",
         "primary_api",
@@ -59,12 +61,14 @@ class FailureDetectionEngine:
         self.settings = settings
         self.db = db
         self.fault_controller = fault_controller
-        self._failure_streaks: Dict[str, int] = {c: 0 for c in self.COMPONENTS}
-        self._success_streaks: Dict[str, int] = {c: 0 for c in self.COMPONENTS}
-        self._first_failure_at: Dict[str, datetime | None] = {c: None for c in self.COMPONENTS}
+        self._failure_streaks: dict[str, int] = {c: 0 for c in self.COMPONENTS}
+        self._success_streaks: dict[str, int] = {c: 0 for c in self.COMPONENTS}
+        self._first_failure_at: dict[str, datetime | None] = {c: None for c in self.COMPONENTS}
 
-    def _classify(self, component: str, healthy: bool, latency_ms: float, detail: str) -> ComponentProbe:
-        now = datetime.now(timezone.utc)
+    def _classify(
+        self, component: str, healthy: bool, latency_ms: float, detail: str
+    ) -> ComponentProbe:
+        now = datetime.now(UTC)
         if healthy:
             self._failure_streaks[component] = 0
             self._success_streaks[component] += 1
@@ -93,10 +97,10 @@ class FailureDetectionEngine:
             checked_at=now.isoformat(),
         )
 
-    def run_health_check(self, persist: bool = True) -> Dict[str, Any]:
+    def run_health_check(self, persist: bool = True) -> dict[str, Any]:
         """Run all dependency probes and return current infrastructure health report."""
         faults = self.fault_controller.get_state()
-        probes: List[ComponentProbe] = []
+        probes: list[ComponentProbe] = []
         base_latency = 4.0 + faults.injected_latency_ms
 
         # 1. Edge local DB
@@ -120,7 +124,9 @@ class FailureDetectionEngine:
                 base_latency if net_ok else 0.0,
                 "Cloud uplink reachable"
                 if net_ok
-                else ("Region unavailable" if faults.region_unavailable else "Internet outage active"),
+                else (
+                    "Region unavailable" if faults.region_unavailable else "Internet outage active"
+                ),
             )
         )
 
@@ -137,18 +143,25 @@ class FailureDetectionEngine:
 
         # 4. Primary Cloud DB
         t1 = time.perf_counter()
-        db_ping = self.db.ping_primary() if self.fault_controller.is_primary_db_available() else False
+        db_ping = (
+            self.db.ping_primary() if self.fault_controller.is_primary_db_available() else False
+        )
         probes.append(
             self._classify(
                 "primary_cloud_db",
                 db_ping,
-                ((time.perf_counter() - t1) * 1000.0 + faults.injected_latency_ms) if db_ping else 0.0,
+                ((time.perf_counter() - t1) * 1000.0 + faults.injected_latency_ms)
+                if db_ping
+                else 0.0,
                 "Primary DB connected" if db_ping else "Primary DB unavailable",
             )
         )
 
         # 5. Cloud Storage (S3 / simulated S3)
-        s3_ok = self.fault_controller.is_storage_available() and self.settings.local_cloud_storage_dir.exists()
+        s3_ok = (
+            self.fault_controller.is_storage_available()
+            and self.settings.local_cloud_storage_dir.exists()
+        )
         probes.append(
             self._classify(
                 "cloud_storage_s3",
@@ -159,7 +172,9 @@ class FailureDetectionEngine:
         )
 
         # 6. Message Queue (SQS / simulated SQS)
-        sqs_ok = self.fault_controller.is_queue_available() and self.settings.local_queue_dir.exists()
+        sqs_ok = (
+            self.fault_controller.is_queue_available() and self.settings.local_queue_dir.exists()
+        )
         probes.append(
             self._classify(
                 "message_queue_sqs",
@@ -191,8 +206,8 @@ class FailureDetectionEngine:
 
         sync_lag = 0.0
         if oldest_pending is not None:
-            dt = oldest_pending if oldest_pending.tzinfo else oldest_pending.replace(tzinfo=timezone.utc)
-            sync_lag = max(0.0, (datetime.now(timezone.utc) - dt).total_seconds())
+            dt = oldest_pending if oldest_pending.tzinfo else oldest_pending.replace(tzinfo=UTC)
+            sync_lag = max(0.0, (datetime.now(UTC) - dt).total_seconds())
 
         backlog_ok = pending_count < self.settings.backlog_threshold
         probes.append(
@@ -213,7 +228,7 @@ class FailureDetectionEngine:
                 "local_resources",
                 disk_ok,
                 1.0,
-                f"Disk free: {free_pct:.1f}% ({usage.free // (1024 ** 3)} GB available)",
+                f"Disk free: {free_pct:.1f}% ({usage.free // (1024**3)} GB available)",
             )
         )
 
@@ -242,8 +257,8 @@ class FailureDetectionEngine:
                             persistent_failures=persistent_count,
                         )
                     )
-            except Exception:
-                pass
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("Optional operation failed: %s", exc)
 
         return {
             "overall_status": overall,
@@ -256,12 +271,15 @@ class FailureDetectionEngine:
             "sync_lag_seconds": round(sync_lag, 2),
             "api_latency_ms": round(avg_api_latency, 2),
             "components": [asdict(p) for p in probes],
-            "checked_at": datetime.now(timezone.utc).isoformat(),
+            "checked_at": datetime.now(UTC).isoformat(),
         }
 
-    def run_consecutive_probes(self, count: int) -> Dict[str, Any]:
+    def run_consecutive_probes(self, count: int) -> dict[str, Any]:
         """Run N probes in sequence to evaluate transient-to-persistent escalation."""
-        last_report: Dict[str, Any] = {}
+        last_report: dict[str, Any] = {}
         for _ in range(max(1, count)):
             last_report = self.run_health_check(persist=True)
         return last_report
+
+
+logger = logging.getLogger(__name__)

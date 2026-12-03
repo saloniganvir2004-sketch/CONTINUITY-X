@@ -7,8 +7,9 @@ network, queue, or storage infrastructure is unavailable.
 import hashlib
 import json
 import uuid
-from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from datetime import UTC, datetime
+from typing import Any
+
 from sqlalchemy import func, select
 
 from backend.config import Settings
@@ -24,7 +25,7 @@ from backend.models import (
 )
 
 
-def compute_payload_checksum(payload: Dict[str, Any]) -> str:
+def compute_payload_checksum(payload: dict[str, Any]) -> str:
     """Compute deterministic SHA-256 digest of canonical JSON payload."""
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
@@ -57,7 +58,7 @@ class EdgeContinuityEngine:
         message: str,
         severity: str = "INFO",
         actor: str = "edge-engine",
-        metadata: Optional[Dict[str, Any]] = None,
+        metadata: dict[str, Any] | None = None,
     ) -> None:
         with self.db.edge_session() as session:
             entry = EdgeEventLog(
@@ -70,9 +71,7 @@ class EdgeContinuityEngine:
             )
             session.add(entry)
 
-    def accept_transaction(
-        self, req: TransactionCreateRequest
-    ) -> Tuple[EdgeTransaction, bool]:
+    def accept_transaction(self, req: TransactionCreateRequest) -> tuple[EdgeTransaction, bool]:
         """Accept a clinical/operational transaction locally, even offline.
 
         Returns (transaction, is_duplicate_replay).
@@ -119,7 +118,7 @@ class EdgeContinuityEngine:
 
             seq = self._next_sequence_number(session)
             tx_id = f"tx-{uuid.uuid4().hex[:16]}"
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
 
             tx = EdgeTransaction(
                 transaction_id=tx_id,
@@ -172,9 +171,15 @@ class EdgeContinuityEngine:
             session.flush()
             return tx, False
 
-    def list_transactions(self, limit: int = 100, status: Optional[str] = None) -> List[EdgeTransaction]:
+    def list_transactions(
+        self, limit: int = 100, status: str | None = None
+    ) -> list[EdgeTransaction]:
         with self.db.edge_session() as session:
-            stmt = select(EdgeTransaction).order_by(EdgeTransaction.sequence_number.desc()).limit(limit)
+            stmt = (
+                select(EdgeTransaction)
+                .order_by(EdgeTransaction.sequence_number.desc())
+                .limit(limit)
+            )
             if status:
                 stmt = (
                     select(EdgeTransaction)
@@ -184,19 +189,19 @@ class EdgeContinuityEngine:
                 )
             return list(session.execute(stmt).scalars().all())
 
-    def get_queue_items(self, statuses: Optional[List[str]] = None) -> List[EdgeSyncQueueItem]:
+    def get_queue_items(self, statuses: list[str] | None = None) -> list[EdgeSyncQueueItem]:
         with self.db.edge_session() as session:
             stmt = select(EdgeSyncQueueItem).order_by(EdgeSyncQueueItem.sequence_number.asc())
             if statuses:
                 stmt = stmt.where(EdgeSyncQueueItem.queue_status.in_(statuses))
             return list(session.execute(stmt).scalars().all())
 
-    def list_event_logs(self, limit: int = 100) -> List[EdgeEventLog]:
+    def list_event_logs(self, limit: int = 100) -> list[EdgeEventLog]:
         with self.db.edge_session() as session:
             stmt = select(EdgeEventLog).order_by(EdgeEventLog.id.desc()).limit(limit)
             return list(session.execute(stmt).scalars().all())
 
-    def get_status_summary(self) -> Dict[str, Any]:
+    def get_status_summary(self) -> dict[str, Any]:
         with self.db.edge_session() as session:
             total = session.execute(select(func.count(EdgeTransaction.id))).scalar() or 0
             offline_accepted = (

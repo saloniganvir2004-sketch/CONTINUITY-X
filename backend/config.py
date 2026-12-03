@@ -2,9 +2,9 @@
 
 from pathlib import Path
 from typing import Literal
+
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
-
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -19,7 +19,9 @@ class Settings(BaseSettings):
     )
 
     # Environment & Facility Identity
-    cx_env: Literal["local", "dev", "staging", "production"] = Field(default="local", alias="CX_ENV")
+    cx_env: Literal["local", "dev", "staging", "production"] = Field(
+        default="local", alias="CX_ENV"
+    )
     facility_id: str = Field(default="clinic-tokyo-01", alias="CX_FACILITY_ID")
     facility_name: str = Field(
         default="Sakura Regional Diagnostic Center", alias="CX_FACILITY_NAME"

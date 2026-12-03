@@ -4,8 +4,11 @@ Enforces globally unique IDs, idempotent writes, replay protection,
 causal sequence ordering, and cross-store consistency verification.
 """
 
-from datetime import datetime, timezone
-from typing import Any, Dict, Optional, Tuple
+import json
+import logging
+from datetime import UTC, datetime
+from typing import Any
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -17,7 +20,6 @@ from backend.models import (
     TransactionStatus,
 )
 from edge.engine import compute_payload_checksum
-import json
 
 
 class TransactionIntegrityEngine:
@@ -31,14 +33,14 @@ class TransactionIntegrityEngine:
         try:
             payload = json.loads(tx.payload_json)
             return compute_payload_checksum(payload) == tx.payload_checksum
-        except Exception:
+        except (ValueError, TypeError):
             return False
 
     def check_or_record_idempotency(
         self,
         cloud_session: Session,
         tx: EdgeTransaction,
-    ) -> Tuple[str, Optional[IdempotencyLedger]]:
+    ) -> tuple[str, IdempotencyLedger | None]:
         """Evaluate idempotency ledger in Cloud Primary.
 
         Returns one of:
@@ -47,12 +49,10 @@ class TransactionIntegrityEngine:
         - ('CHECKSUM_MISMATCH', ledger_entry)
         """
         existing = cloud_session.execute(
-            select(IdempotencyLedger).where(
-                IdempotencyLedger.idempotency_key == tx.idempotency_key
-            )
+            select(IdempotencyLedger).where(IdempotencyLedger.idempotency_key == tx.idempotency_key)
         ).scalar_one_or_none()
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         if existing is None:
             ledger = IdempotencyLedger(
                 idempotency_key=tx.idempotency_key,
@@ -72,7 +72,7 @@ class TransactionIntegrityEngine:
             return "CHECKSUM_MISMATCH", existing
         return "DUPLICATE_REPLAY", existing
 
-    def verify_consistency(self) -> Dict[str, Any]:
+    def verify_consistency(self) -> dict[str, Any]:
         """Compare synced Edge transactions against Cloud Primary records and ledger."""
         with self.db.edge_session() as edge_sess:
             edge_synced = list(
@@ -89,9 +89,7 @@ class TransactionIntegrityEngine:
                 .scalars()
                 .all()
             )
-            total_edge = (
-                edge_sess.execute(select(func.count(EdgeTransaction.id))).scalar() or 0
-            )
+            total_edge = edge_sess.execute(select(func.count(EdgeTransaction.id))).scalar() or 0
             checksum_valid = sum(1 for tx in edge_synced if self.verify_edge_checksum(tx))
 
         with self.db.primary_session() as cloud_sess:
@@ -108,8 +106,8 @@ class TransactionIntegrityEngine:
             try:
                 if compute_payload_checksum(json.loads(rec.payload_json)) == rec.payload_checksum:
                     cloud_checksum_valid += 1
-            except Exception:
-                pass
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("Optional operation failed: %s", exc)
 
         consistent = (
             len(missing_in_ledger) == 0
@@ -128,3 +126,6 @@ class TransactionIntegrityEngine:
             "duplicate_replays_suppressed": int(duplicate_suppressed),
             "missing_in_cloud_ledger": missing_in_ledger,
         }
+
+
+logger = logging.getLogger(__name__)

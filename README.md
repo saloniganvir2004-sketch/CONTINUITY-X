@@ -103,11 +103,11 @@ See [EXPERIMENTS.md](EXPERIMENTS.md) for experiment protocols.
 ## 10. Installation
 
 ```bash
-git clone <your-repo-url> CONTINUITY-X
+git clone https://github.com/saloniganvir2004-sketch/CONTINUITY-X
 cd CONTINUITY-X
 python3.12 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+python -m pip install -e ".[dev]"
 cp .env.example .env
 ```
 

@@ -1,7 +1,6 @@
 """Service container wiring all CONTINUITY-X engines together."""
 
 from pathlib import Path
-from typing import Optional
 
 from backend.config import BASE_DIR, Settings, get_settings
 from backend.database import DatabaseManager
@@ -22,7 +21,7 @@ from synchronization.integrity import TransactionIntegrityEngine
 class ContinuityContainer:
     """Dependency injection container for CONTINUITY-X."""
 
-    def __init__(self, settings: Optional[Settings] = None) -> None:
+    def __init__(self, settings: Settings | None = None) -> None:
         self.settings = settings or get_settings()
         self.settings.ensure_directories()
         self.db = DatabaseManager(
